@@ -21,4 +21,8 @@
 Пустые каталоги сохраняются с помощью `.gitkeep`.
 
 Правила разработки: [AGENTS.md](AGENTS.md). Слои, назначение каталогов и допустимые зависимости: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Участие
+
+Участники проекта и роли: [CONTRIBUTORS.md](CONTRIBUTORS.md).
 # forma-shell
