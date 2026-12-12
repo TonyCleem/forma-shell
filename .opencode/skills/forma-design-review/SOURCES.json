@@ -1,0 +1,20 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/nexu-io/open-design",
+      "revision": "5898d2fe6b4fe3696dac5b813a52a2ddeabbff45",
+      "license": "Apache-2.0",
+      "files": {
+        "design-templates/critique/SKILL.md": "upstream/critique.txt",
+        "LICENSE": "LICENSE"
+      },
+      "attribution": "The original skill credits inspiration from https://github.com/alchaincyf/huashu-design."
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Retained five independent dimensions, evidence-backed scores and Keep/Fix/Quick wins. Replaced slides/landing examples and mandatory radar HTML with desktop states, N/A for untested behavior and a Markdown report."
+  },
+  "archivePolicy": "upstream/*.txt are unmodified provenance records, not active instructions."
+}

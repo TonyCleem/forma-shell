@@ -1,0 +1,21 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/nexu-io/open-design",
+      "revision": "5898d2fe6b4fe3696dac5b813a52a2ddeabbff45",
+      "license": "Apache-2.0",
+      "files": {
+        "plugins/_official/atoms/token-map/SKILL.md": "upstream/token-map.txt",
+        "plugins/_official/atoms/token-map/examples/semantic-inference-before-after.json": "references/semantic-inference-before-after.json",
+        ".claude/skills/od-contribute/references/design-system-anatomy.md": "upstream/design-system-anatomy.txt",
+        "LICENSE": "LICENSE"
+      }
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Combined system anatomy with semantic token mapping; retained role evidence, unmatched and collision reporting. Removed OD daemon/GenUI assumptions; added Forma theme ownership, CSS/QML conversions and validation."
+  },
+  "archivePolicy": "upstream/*.txt and the JSON example are unmodified references; example values are not product tokens."
+}

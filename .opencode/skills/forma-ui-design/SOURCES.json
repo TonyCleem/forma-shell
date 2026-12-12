@@ -1,0 +1,19 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/anthropics/skills",
+      "revision": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "files": {
+        "skills/frontend-design/SKILL.md": "upstream/frontend-design.txt",
+        "skills/frontend-design/LICENSE.txt": "LICENSE.txt"
+      }
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Retained subject-first direction, two-pass design, restrained motion, typography, structural hierarchy and interface writing. Replaced web/marketing/mobile implementation with desktop geometry, states, accessibility and Qt/Wayland constraints."
+  },
+  "archivePolicy": "upstream/*.txt are unmodified provenance records, not active instructions."
+}

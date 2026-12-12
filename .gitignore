@@ -1,0 +1,53 @@
+# Временные файлы и резервные копии редакторов
+*~
+*.swp
+*.swo
+*.tmp
+*.temp
+*.bak
+.#*
+#*#
+
+# Метаданные ОС
+.DS_Store
+Thumbs.db
+
+# Локальные настройки IDE
+/.idea/
+/.vscode/
+
+# Кэши, результаты сборки и проверок
+/.cache/
+/.qmlcache/
+/build/
+/dist/
+/coverage/
+/test-results/
+/playwright-report/
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+*.qmlc
+*.jsc
+
+# Журналы и временные рабочие каталоги
+*.log
+/logs/
+/tmp/
+/temp/
+**/.companion/
+
+# Персональные настройки и конфиденциальные данные
+/config/local/
+/secrets/
+.env
+.env.*
+!.env.example
+!.env.sample
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Не исключать config/, .opencode/ и .gitkeep целиком:
+# архитектура, будущие инструкции и публичные настройки версионируются.

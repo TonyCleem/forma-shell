@@ -1,0 +1,30 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/obra/superpowers",
+      "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "files": {
+        "skills/brainstorming/visual-companion.md": "upstream/visual-companion.txt",
+        "skills/brainstorming/scripts/server.cjs": "scripts/server.cjs",
+        "skills/brainstorming/scripts/helper.js": "scripts/helper.js",
+        "skills/brainstorming/scripts/frame-template.html": "scripts/frame-template.html",
+        "LICENSE": "LICENSE"
+      }
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Split the existing visual companion workflow into a focused OpenCode desktop prototype skill.",
+    "visual-companion.md": "Documented direct Node launch via harness, previews paths, auth, flat asset routing, event normalization and scoped shutdown.",
+    "scripts/server.cjs": "Forced loopback; removed remote logo/version discovery and browser/shell launch; added explicit session/content paths, restrictive umask, PID reporting and SIGTERM/SIGINT shutdown.",
+    "scripts/helper.js": "Normalized brainstorm.choice events to the persisted choice field.",
+    "scripts/frame-template.html": "Added reduced-motion handling; retained generic comparison frame."
+  },
+  "omitted": {
+    "skills/brainstorming/scripts/start-server.sh": "Not needed for direct harness-managed launch; avoids separate process ownership, auto-open and polling.",
+    "skills/brainstorming/scripts/stop-server.sh": "Not needed for direct harness-managed shutdown; avoids upstream recursive /tmp cleanup."
+  },
+  "archivePolicy": "upstream/*.txt are unmodified provenance records, not active instructions."
+}

@@ -1,0 +1,51 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/dabstractor/quickshell-skill",
+      "revision": "d3b231ca358e045df79cab560f41660772fb32be",
+      "license": "LGPL-3.0 as declared in upstream README; Qt-derived qml-*.md references under GFDL-1.3 are not included.",
+      "files": {
+        "SKILL.md": "upstream/quickshell-skill.txt",
+        "README.md": "upstream/README.txt",
+        "scripts/qs_lookup.py": "scripts/qs_lookup.py",
+        "scripts/generate_type_reference.py": "scripts/generate_type_reference.py",
+        "assets/quickshell-types.json": "assets/quickshell-types.json"
+      }
+    },
+    {
+      "repository": "https://github.com/Aleph1-9012/Chaldea",
+      "revision": "0c0f0568555f77ec6ce4766ad192881cd3f41d00",
+      "license": "Apache-2.0 (documentation); no widget code or assets included",
+      "files": {
+        "docs/widget-guide.md": "upstream/chaldea-widget-guide.txt",
+        "docs/licensing.md": "upstream/chaldea-licensing.txt",
+        "LICENSE": "licenses/Chaldea-Apache-2.0.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/quickshell-mirror/quickshell",
+      "revision": "9b0f339b19057f4731bf3b48293307d7ef241671",
+      "files": {
+        "LICENSE": "licenses/LGPL-3.0.txt",
+        "LICENSE-GPL": "licenses/GPL-3.0.txt"
+      },
+      "purpose": "Full upstream license texts only; this revision does not identify the bundled type snapshot."
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Scoped existing Quickshell guidance to approved design handoff and Forma module boundaries; incorporated Chaldea preview/native verification principles.",
+    "references/porting.md": "Added version-specific corrections and CSS/QML mapping notes."
+  },
+  "omitted": [
+    "assets/shell-template",
+    "references/patterns.md",
+    "references/cli-debugging.md",
+    "references/type-reference.md",
+    "references/qml-*.md",
+    "Chaldea widget sources, runtime and build toolchain"
+  ],
+  "snapshotVersion": "Upstream JSON has no Quickshell version/revision metadata; verify against the installed runtime.",
+  "archivePolicy": "upstream/*.txt and imported Python/JSON files are unmodified; archives are not active instructions."
+}

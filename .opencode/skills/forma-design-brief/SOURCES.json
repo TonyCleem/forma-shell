@@ -1,0 +1,19 @@
+{
+  "adaptedFor": "Forma Shell",
+  "adaptedOn": "2026-12-12",
+  "sources": [
+    {
+      "repository": "https://github.com/obra/superpowers",
+      "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "files": {
+        "skills/brainstorming/SKILL.md": "upstream/brainstorming.txt",
+        "LICENSE": "LICENSE"
+      }
+    }
+  ],
+  "adaptations": {
+    "SKILL.md": "Translated and scoped to desktop UX discovery; retained context-first questioning, alternatives and design approval; removed automatic subagents, commits and writing-plans dependency."
+  },
+  "archivePolicy": "upstream/*.txt are unmodified provenance records, not active instructions."
+}
