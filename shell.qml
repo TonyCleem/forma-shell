@@ -1,3 +1,16 @@
-// Forma Shell — зарезервированная точка входа.
-// На текущем этапе исполняемые QML-объекты и импорты отсутствуют.
-// В дальнейшем здесь будет только подключение основных модулей оболочки.
+import QtQuick
+import Quickshell
+import qs.modules.bar
+
+// Forma Shell entry point: composition only.
+// Every screen gets its own panel; all system state lives in services.
+ShellRoot {
+    Variants {
+        model: Quickshell.screens
+
+        delegate: Component {
+            Bar {
+            }
+        }
+    }
+}

@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Адаптировано из Anthropic `frontend-design`. Изменено для desktop-оболочки: удалены hero-секции, маркетинговые CTA, mobile-first и веб-реализация; добавлены ограничения Qt Quick / Wayland. Оригинал: `upstream/frontend-design.txt`; условия: `LICENSE.txt`; происхождение: `SOURCES.json`.
 
-Область скилла — намеренные визуальные решения и спецификация поведения. Каталог токенов обслуживает `forma-design-tokens`, HTML — `forma-html-prototype`, перенос в QML — `forma-qml-handoff`. При проверке установки не создавай дизайн.
+Область скилла — намеренные визуальные решения и спецификация поведения. Каталог токенов обслуживает `forma-design-tokens`, HTML — `forma-html-prototype`, перенос в QML — `forma-qml-handoff`, измерение и исправление фактической геометрии — `ui-geometry-audit`. При проверке установки не создавай дизайн.
 
 ## Привяжи дизайн к задаче
 

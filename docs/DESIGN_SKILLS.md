@@ -1,8 +1,8 @@
 # Дизайн-скиллы Forma Shell
 
-Подготовлено 2026-12-12. Установлено шесть адаптированных скиллов в `.opencode/skills/`. Они предназначены для будущих задач на дизайн и реализацию; установка не создаёт интерфейс, тему, прототипы или QML-компоненты.
+Подготовлено 2026-12-12. Установлено семь скиллов в `.opencode/skills/`; шесть адаптированы из внешних источников, `ui-geometry-audit` — оригинальный скилл проекта. Они предназначены для будущих задач на дизайн и реализацию; установка не создаёт интерфейс, тему, прототипы или QML-компоненты.
 
-**OpenCode 2.5.0 распознаёт все шесть скиллов.** Python API lookup проверен. **Node.js отсутствует**, поэтому runtime Visual Companion не запускался; выполнена только статическая проверка его кода. Зависимости не устанавливались.
+**OpenCode распознаёт все семь скиллов.** Python API lookup проверен. **Node.js отсутствует**, поэтому runtime Visual Companion не запускался; выполнена только статическая проверка его кода. Зависимости не устанавливались.
 
 ## Установленный набор
 
@@ -10,10 +10,11 @@
 | --- | --- | --- | --- |
 | `forma-design-brief` | Требования, сценарии UX, альтернативы и согласование брифа. | [obra/superpowers — brainstorming](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/brainstorming/SKILL.md) | Desktop-поверхности, фокус, мониторы, состояние сервисов; убраны обязательные субагенты, коммиты и вызов отсутствующего `writing-plans`. |
 | `forma-ui-design` | Современный UI/UX, типографика, роли цвета, иерархия, геометрия, пропорции, состояния и анимации. | [Anthropic — frontend-design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) | Сохранены предметный подход, двухпроходное планирование, осмысленная типографика и сдержанное движение; сайт/hero/mobile-first заменены desktop-сценариями, DPR, кириллицей и Qt/Wayland-ограничениями. |
-| `forma-design-tokens` | Дизайн-система, семантические токены, единый источник и соответствие CSS/QML. | [OpenDesign — token-map](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/plugins/_official/atoms/token-map/SKILL.md), [design-system-anatomy](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/.claude/skills/od-contribute/references/design-system-anatomy.md) | Сохранены семантические основания, unmatched и collisions; убрана зависимость от OD daemon/GenUI. Добавлены `theme/`, единицы, alpha, font metrics и motion-токены. |
+| `forma-design-tokens` | Дизайн-система, семантические токены, компонентные геометрические наборы, единый источник и соответствие CSS/QML. | [OpenDesign — token-map](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/plugins/_official/atoms/token-map/SKILL.md), [design-system-anatomy](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/.claude/skills/od-contribute/references/design-system-anatomy.md) | Сохранены семантические основания, unmatched и collisions; убрана зависимость от OD daemon/GenUI. Добавлены `theme/`, единицы, alpha, font metrics и motion-токены. |
 | `forma-html-prototype` | Интерактивные HTML-прототипы и сравнение вариантов в браузере. | [obra/superpowers — visual-companion](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/brainstorming/visual-companion.md) | Сохранены сервер, helper и frame. Пути перенесены в `previews/`; исключены внешний брендинг и запуск команд, сервер ограничен loopback. Есть самостоятельный HTML-режим без сервера. |
-| `forma-design-review` | Визуальное ревью, свидетельства, приоритеты исправлений, проверка native parity. | [OpenDesign — critique](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/design-templates/critique/SKILL.md) | Сохранены пять измерений и Keep/Fix/Quick wins; вместо презентаций и обязательного radar HTML — desktop-состояния и Markdown. Для непроверенного допускается `N/A`, а не выдуманная оценка. |
-| `forma-qml-handoff` | Перенос утверждённых макетов в Quickshell / Qt Quick / QML. | [dabstractor/quickshell-skill](https://github.com/dabstractor/quickshell-skill/blob/d3b231ca358e045df79cab560f41660772fb32be/SKILL.md), [Chaldea — widget guide](https://github.com/Aleph1-9012/Chaldea/blob/0c0f0568555f77ec6ce4766ad192881cd3f41d00/docs/widget-guide.md) | Сохранены offline API lookup, JSON типов и генератор-декодер. Добавлены handoff, границы модулей, проверка версий, browser/native parity; исключены starter shell, чужие виджеты и прямые compositor API в UI. |
+| `forma-design-review` | Визуальное ревью, свидетельства, приоритеты исправлений, проверка native parity; для QML — совместно с `ui-geometry-audit`. | [OpenDesign — critique](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/design-templates/critique/SKILL.md) | Сохранены пять измерений и Keep/Fix/Quick wins; вместо презентаций и обязательного radar HTML — desktop-состояния и Markdown. Для непроверенного допускается `N/A`, а не выдуманная оценка. |
+| `forma-qml-handoff` | Перенос утверждённых макетов в Quickshell / Qt Quick / QML с обязательным геометрическим контрактом. | [dabstractor/quickshell-skill](https://github.com/dabstractor/quickshell-skill/blob/d3b231ca358e045df79cab560f41660772fb32be/SKILL.md), [Chaldea — widget guide](https://github.com/Aleph1-9012/Chaldea/blob/0c0f0568555f77ec6ce4766ad192881cd3f41d00/docs/widget-guide.md) | Сохранены offline API lookup, JSON типов и генератор-декодер. Добавлены handoff, границы модулей, проверка версий, browser/native parity; исключены starter shell, чужие виджеты и прямые compositor API в UI. |
+| `ui-geometry-audit` | Обязательный перед завершением QML аудит геометрии: видимые отступы и симметрия, центрирование, радиусы, DPR, чёткость иконок, состояния и анимации. | Оригинальный скилл Forma Shell, внешний upstream отсутствует. | Написан под реальные QML/Wayland-проверки: измерения по скриншотам в исходном разрешении, матрица состояний, animation frames, обязательный цикл исправления и повторного измерения. |
 
 Все активные инструкции переведены и адаптированы под проект. Это производные от перечисленных существующих материалов, а не новый набор без источников. В каждом каталоге `SOURCES.json` закрепляет upstream commit, пути файлов и изменения; исходные инструкции сохранены без изменений в `upstream/*.txt` для сверки.
 
@@ -32,10 +33,12 @@ forma-design-review → исправления и повторная прове�
         ↓
 forma-qml-handoff — только по поручению на handoff/реализацию
         ↓
+ui-geometry-audit — обязательные измерения, состояния, анимации
+        ↓
 forma-design-review — проверка native parity
 ```
 
-Это рекомендуемый процесс для существенной новой поверхности, а не обязательный ритуал для каждого исправления.
+Это рекомендуемый процесс для существенной новой поверхности. Для любого QML-изменения `ui-geometry-audit` обязателен перед завершением.
 
 - **Бриф** определяет задачу; **UI-дизайн** — визуальные и поведенческие решения.
 - **Токены** владеют именами, значениями и преобразованиями; UI-дизайн не создаёт независимую копию системы.
@@ -60,7 +63,7 @@ forma-design-review — проверка native parity
 
 ## Файлы и вспомогательные материалы
 
-Каждый скилл содержит `SKILL.md`, `SOURCES.json`, лицензию и архив исходной инструкции. Дополнительно:
+Адаптированные из внешних источников скиллы содержат `SKILL.md`, `SOURCES.json`, лицензию и архив исходной инструкции. Оригинальный `ui-geometry-audit` состоит только из `SKILL.md` и не требует внешней лицензии. Дополнительно:
 
 ```text
 forma-design-tokens/
@@ -72,6 +75,9 @@ forma-html-prototype/
     ├── server.cjs
     ├── helper.js
     └── frame-template.html
+
+ui-geometry-audit/
+└── SKILL.md
 
 forma-qml-handoff/
 ├── NOTICE.md
@@ -159,7 +165,7 @@ Lookup запускается с `python3 -B`, чтобы не создават�
 opencode api get '/api/skill?location%5Bdirectory%5D=%2Fhome%2Ftony%2FProjects%2FForma%20Shell'
 ```
 
-Ответ содержит все шесть ID из таблицы, непустые описания/тела и пути именно из текущего проекта. Harness также добавил их в список доступных скиллов. Это подтверждает discovery, а не только правильное написание YAML.
+Ответ содержит все семь ID из таблицы, непустые описания/тела и пути именно из текущего проекта. Harness также добавил их в список доступных скиллов. Это подтверждает discovery, а не только правильное написание YAML.
 
 Повторная проверка в другом окружении выполняется с его абсолютным `location[directory]`. Если после переноса скилл не появился, сначала проверь путь, permissions и дубликаты ID; при необходимости используй `/reload`.
 
