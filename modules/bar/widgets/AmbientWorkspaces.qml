@@ -3,7 +3,6 @@ import QtQml.Models
 import qs.theme
 import qs.services
 import qs.modules.bar.components
-import "../../../utils/AmbientLayout.js" as AmbientLayout
 
 // Ambient combined workspace + window capsule.
 //
@@ -64,17 +63,6 @@ Rectangle {
         + Math.max(0, slotCount - 1) * Metrics.dotSize
         + Math.max(0, slotCount - 1) * Metrics.workspaceSpacing
     readonly property real maxNestedWidth: Math.max(0, maxWidth - fixedOtherWidth)
-    readonly property var windowLayoutOptions: ({
-        padding: Metrics.ambientNestedPadding,
-        borderWidth: Metrics.borderWidth,
-        cell: Metrics.ambientWindowCell,
-        gap: Metrics.ambientWindowGap,
-        edgeZone: Metrics.ambientOverflowZone
-    })
-    readonly property var windowLayout: AmbientLayout.layout(allWindows.length,
-                                                              maxNestedWidth,
-                                                              windowLayoutOptions)
-    readonly property real nestedWidth: windowLayout.width
 
     implicitWidth: leftInset + rightInset + slotRow.implicitWidth
     implicitHeight: Metrics.ambientHeight
@@ -106,11 +94,8 @@ Rectangle {
     }
 
     function slotContentWidth(index) {
-        if (index < 0 || index >= slots.length)
-            return Metrics.dotSize;
-        if (!slots[index].active)
-            return Metrics.dotSize;
-        return allWindows.length > 0 ? nestedWidth : Metrics.dotSize;
+        const item = slotRepeater.itemAt(index);
+        return item ? item.width : Metrics.dotSize;
     }
 
     function slotStartX(index) {
@@ -296,6 +281,7 @@ Rectangle {
         width: implicitWidth
 
         Repeater {
+            id: slotRepeater
             model: workspaceModel
 
             delegate: Item {
@@ -311,7 +297,7 @@ Rectangle {
                 readonly property bool hovered: root.hoveredIndex === index && !active
                 readonly property bool hasWindows: slotWindows.length > 0
 
-                width: active && hasWindows ? root.nestedWidth
+                width: active && hasWindows ? strip.implicitWidth
                                             : Metrics.dotSize
                 height: root.height
 

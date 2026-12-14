@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import QtQuick.Effects
 import QtQml.Models
 import qs.theme
@@ -8,13 +7,12 @@ import "../../../utils/AmbientLayout.js" as AmbientLayout
 
 // Nested capsule for the active workspace's windows.
 //
-// The strip shows every window that fits in maxWidth. When even the last
-// fitting cell would overflow, both side zones are reserved for overlay
-// chevrons and the scrollable content gains a soft edge mask. The chevrons are
-// hidden until the capsule is hovered, so they never compete with the icons or
-// change the capsule width. The wheel/touchpad remains an alternative
-// navigation method. Focus changes move one shared active circle and always
-// auto-reveal it.
+// The capsule expands to the natural width of the window row until the
+// available maxWidth is reached. Beyond that boundary the same row keeps its
+// fixed step and is clipped by the inner capsule: hidden windows are exposed as
+// partially visible neighbours at the edges (Content Peek). There are no
+// arrows, zones or extra indicators. The focused window is always scrolled
+// fully into view, centred where the boundaries allow it.
 Item {
     id: root
 
@@ -23,12 +21,10 @@ Item {
     property real maxWidth: 100000
     property bool activeContent: false
 
-    property int scrollOffset: 0
     property real wheelAccum: 0
     property real wheelAngleAccum: 0
     property bool wheelGestureLocked: false
     property real contentReveal: 0
-    property string syncedWindowSignature: ""
 
     signal windowActivated(string address, string appId)
 
@@ -36,27 +32,9 @@ Item {
         padding: Metrics.ambientNestedPadding,
         borderWidth: Metrics.borderWidth,
         cell: Metrics.ambientWindowCell,
-        gap: Metrics.ambientWindowGap,
-        edgeZone: Metrics.ambientOverflowZone
+        gap: Metrics.ambientWindowGap
     })
-    readonly property var windowLayout: AmbientLayout.layout(windows.length,
-                                                              maxWidth,
-                                                              layoutOptions)
-    readonly property int visibleCount: windowLayout.count
-    readonly property bool controls: windowLayout.controls
-    readonly property int maxOffset: Math.max(0, windows.length - visibleCount)
     readonly property int step: Metrics.ambientWindowCell + Metrics.ambientWindowGap
-    readonly property int listWidth: visibleCount > 0
-        ? visibleCount * Metrics.ambientWindowCell
-          + Math.max(0, visibleCount - 1) * Metrics.ambientWindowGap
-        : 0
-    readonly property real contentWidth: windowLayout.width
-    readonly property real viewportInset: Metrics.ambientNestedPadding
-        + Metrics.borderWidth
-        + (controls ? Metrics.ambientOverflowZone : 0)
-    readonly property bool canScrollLeft: controls && scrollOffset > 0
-    readonly property bool canScrollRight: controls && scrollOffset < maxOffset
-    readonly property bool capsuleHovered: hoverTracker.containsMouse
     readonly property int activeIndex: {
         if (focusedAddress.length === 0)
             return -1;
@@ -66,50 +44,37 @@ Item {
         }
         return -1;
     }
-    readonly property bool activeVisible: activeIndex >= scrollOffset
-                                          && activeIndex < scrollOffset + visibleCount
-    // Keep the accent circle hidden while the capsule width is settling. The
-    // content can be temporarily wider (or narrower) than the capsule during
-    // expansion/collapse, which would clip the circle into a green crescent.
+    readonly property var peekLayout: AmbientLayout.peekLayout(windows.length,
+                                                               activeIndex,
+                                                               maxWidth,
+                                                               layoutOptions)
+    readonly property real contentWidth: peekLayout.width
+    readonly property real naturalContentWidth: windows.length > 0
+        ? windows.length * step - Metrics.ambientWindowGap : 0
+    readonly property real viewportInset: Metrics.ambientNestedPadding
+        + Metrics.borderWidth
+    readonly property real innerWidth: Math.max(0, width - viewportInset * 2)
+    readonly property real scrollOffset: peekLayout.scrollOffset
+    readonly property bool activeVisible: activeIndex >= 0
+        && activeIndex >= peekLayout.first
+        && activeIndex <= peekLayout.last
     readonly property bool contentFits: Math.abs(width - contentWidth) < 0.6
 
     implicitWidth: contentWidth
     implicitHeight: Metrics.capsuleHeight
     clip: true
 
-    onWindowsChanged: {
-        // The window array can be rebuilt with identical content when focus or
-        // icon state changes. Only a structural change (added/removed window)
-        // should auto-reveal the focused window; otherwise a chevron scroll
-        // would immediately jump back to the active tile.
-        const signature = windowAddressSignature();
-        const structural = signature !== syncedWindowSignature;
-        syncedWindowSignature = signature;
-
-        syncModel();
-        if (structural)
-            ensureActiveVisible();
-        scrollOffset = Math.min(scrollOffset, maxOffset);
-    }
-    onFocusedAddressChanged: ensureActiveVisible()
-    onActiveIndexChanged: ensureActiveVisible()
-    onVisibleCountChanged: {
-        scrollOffset = Math.min(scrollOffset, maxOffset);
-        ensureActiveVisible();
-    }
-    onMaxOffsetChanged: scrollOffset = Math.min(scrollOffset, maxOffset)
+    onWindowsChanged: syncModel()
     onActiveContentChanged: contentReveal = activeContent ? 1 : 0
     Component.onCompleted: {
-        syncedWindowSignature = windowAddressSignature();
         syncModel();
-        ensureActiveVisible();
         contentReveal = activeContent ? 1 : 0;
     }
 
     Behavior on contentReveal {
         NumberAnimation {
             // Reveal late when the capsule opens (avoids a clipped active
-            // circle); keep icons visible through the fade when it closes.
+            // backing); keep icons visible through the fade when it closes.
             duration: Theme.reduceMotion ? 0
                       : (root.activeContent ? Motion.ambientExpand
                                             : Motion.ambientFade)
@@ -131,32 +96,6 @@ Item {
         }
     }
 
-    function offsetFor(index) {
-        if (index < 0 || visibleCount <= 0)
-            return scrollOffset;
-        if (index < scrollOffset)
-            return index;
-        if (index >= scrollOffset + visibleCount)
-            return index - visibleCount + 1;
-        return scrollOffset;
-    }
-
-    function ensureActiveVisible() {
-        if (activeIndex >= 0)
-            scrollOffset = Math.max(0, Math.min(maxOffset, offsetFor(activeIndex)));
-    }
-
-    // Chevron click scrolls the visible window range by exactly one position.
-    // It does not change window focus: activating a window stays an explicit
-    // icon click or wheel action.
-    function scrollBy(direction) {
-        if (!controls || direction === 0)
-            return;
-
-        scrollOffset = Math.max(0, Math.min(maxOffset,
-                                            scrollOffset + direction));
-    }
-
     function stepWindow(direction) {
         if (windows.length === 0)
             return;
@@ -169,7 +108,6 @@ Item {
         if (next === activeIndex)
             return;
 
-        scrollOffset = Math.max(0, Math.min(maxOffset, offsetFor(next)));
         const window = windows[next];
         root.windowActivated(window.address, window.appId);
     }
@@ -180,13 +118,6 @@ Item {
                 return i;
         }
         return -1;
-    }
-
-    function windowAddressSignature() {
-        let signature = "";
-        for (let i = 0; i < windows.length; i++)
-            signature += (i > 0 ? "|" : "") + windows[i].address;
-        return signature;
     }
 
     function syncModel() {
@@ -310,69 +241,6 @@ Item {
         cursorShape: undefined
     }
 
-    // Minimal overlay chevron. It has no surface, border or shadow: only the
-    // vector stroke. The hit area is the full reserved side zone, larger than
-    // the visible glyph, and never overlaps the scrollable content.
-    component OverflowChevron: Item {
-        id: control
-
-        property bool pointsLeft: true
-        property bool reveal: false
-
-        signal triggered()
-
-        width: Metrics.ambientOverflowZone
-        height: Metrics.ambientOverflowHitHeight
-        opacity: reveal ? 1 : 0
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Theme.reduceMotion ? 0
-                          : (control.reveal ? Motion.ambientChevronIn
-                                            : Motion.ambientChevronOut)
-                easing.type: Motion.ambientEasing
-            }
-        }
-
-        Shape {
-            anchors.centerIn: parent
-            width: Metrics.ambientOverflowChevron
-            height: Metrics.ambientOverflowChevron
-            preferredRendererType: Shape.CurveRenderer
-            antialiasing: true
-            opacity: hit.containsMouse && control.reveal ? 1 : 0.72
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.reduceMotion ? 0
-                              : Motion.ambientChevronHover
-                    easing.type: Motion.ambientEasing
-                }
-            }
-
-            ShapePath {
-                strokeColor: Theme.foreground
-                strokeWidth: Metrics.ambientOverflowStroke
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-                startX: control.pointsLeft ? 7 : 3
-                startY: 1
-                PathLine { x: control.pointsLeft ? 3 : 7; y: 5 }
-                PathLine { x: control.pointsLeft ? 7 : 3; y: 9 }
-            }
-        }
-
-        MouseArea {
-            id: hit
-            anchors.fill: parent
-            enabled: control.reveal
-            hoverEnabled: true
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: control.triggered()
-        }
-    }
-
     Item {
         id: content
 
@@ -382,10 +250,9 @@ Item {
         y: 0
         opacity: root.contentReveal
 
-        // The active highlight is drawn in the capsule layer, not inside the
-        // clipped icon viewport. That lets it fill the full 26 px inner capsule
-        // (and keep the 10 px gap to the next dot) without changing the icon
-        // layout, cell size, scroll math or edge mask.
+        // The active highlight is a capsule-layer overlay, so it can fill the
+        // 26 px inner capsule and keep the same 10 px gap to the next dot as
+        // the window step. It follows the same continuous scroll offset.
         Rectangle {
             id: activeBacking
 
@@ -393,13 +260,17 @@ Item {
             height: width
             radius: width / 2
             x: root.viewportInset + root.activeIndex * root.step
-               - root.scrollOffset * root.step
+               - root.scrollOffset
                - (width - Metrics.ambientWindowCell) / 2
             y: (Metrics.capsuleHeight - height) / 2
             color: Theme.surfacePressed
             antialiasing: true
+            // Keep the backing visible through focus/scroll and Content Peek
+            // width changes. Only the initial capsule opening waits for the
+            // width to settle (contentReveal) so it cannot appear as a clipped
+            // crescent.
             opacity: root.activeContent && root.activeVisible
-                     && root.contentFits ? 1 : 0
+                     && (root.contentReveal > 0.99 || root.contentFits) ? 1 : 0
             visible: opacity > 0.01
             z: 0
 
@@ -412,13 +283,9 @@ Item {
 
             Behavior on opacity {
                 NumberAnimation {
-                    // Fade in only after the capsule width settles; hide the
-                    // highlight immediately while the capsule is resizing.
                     duration: Theme.reduceMotion ? 0
-                              : (root.contentFits
-                                 ? (root.activeContent
-                                    ? Motion.ambientFade : Motion.fast)
-                                 : 0)
+                              : (root.activeContent ? Motion.ambientFade
+                                                    : Motion.fast)
                     easing.type: Motion.ambientEasing
                 }
             }
@@ -427,42 +294,21 @@ Item {
         Item {
             id: viewport
 
-            property real leftFade: root.canScrollLeft
-                                    ? Metrics.ambientOverflowFade : 0
-            property real rightFade: root.canScrollRight
-                                     ? Metrics.ambientOverflowFade : 0
-
             x: root.viewportInset
             y: 0
-            width: root.listWidth
+            width: root.innerWidth
             height: Metrics.capsuleHeight
             clip: true
-            // The visible pixels come from the MultiEffect below, which applies
-            // the edge mask. Keeping the source item transparent but present
-            // preserves icon hit-testing.
+            // The visible pixels come from the MultiEffect below. Keeping the
+            // source transparent preserves icon hit-testing.
             opacity: 0
-
-            Behavior on leftFade {
-                NumberAnimation {
-                    duration: Theme.reduceMotion ? 0 : Motion.ambientEdgeFade
-                    easing.type: Motion.ambientEasing
-                }
-            }
-            Behavior on rightFade {
-                NumberAnimation {
-                    duration: Theme.reduceMotion ? 0 : Motion.ambientEdgeFade
-                    easing.type: Motion.ambientEasing
-                }
-            }
 
             Item {
                 id: scroller
 
-                width: root.windows.length > 0
-                       ? root.windows.length * root.step - Metrics.ambientWindowGap
-                       : 0
+                width: root.naturalContentWidth
                 height: Metrics.capsuleHeight
-                x: -root.scrollOffset * root.step
+                x: -root.scrollOffset
 
                 Behavior on x {
                     NumberAnimation {
@@ -487,8 +333,11 @@ Item {
                         width: Metrics.ambientWindowCell
                         height: Metrics.capsuleHeight
                         x: index * root.step
-                        enabled: index >= root.scrollOffset
-                                 && index < root.scrollOffset + root.visibleCount
+                        // A partially visible tile is still interactive inside
+                        // the clipped viewport.
+                        enabled: index * root.step + width > root.scrollOffset
+                                 && index * root.step < root.scrollOffset
+                                                          + root.innerWidth
 
                         opacity: 0
 
@@ -526,11 +375,12 @@ Item {
             }
         }
 
-        // The edge mask is a separate alpha-only item. MultiEffect multiplies
-        // the scrollable content by it; the capsule surface, border and
-        // chevrons stay outside the effect.
+        // Clip the scrolling content to the actual rounded inner capsule, not
+        // just a rectangular viewport. The mask is the capsule shape extended
+        // under the inner padding, so partially visible edge icons cannot leak
+        // through the rounded corners.
         Item {
-            id: edgeMask
+            id: capsuleMask
 
             width: viewport.width
             height: viewport.height
@@ -539,33 +389,13 @@ Item {
             layer.smooth: true
 
             Rectangle {
-                x: 0
-                width: viewport.leftFade
-                height: parent.height
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 1.0; color: "white" }
-                }
-            }
-
-            Rectangle {
-                x: viewport.leftFade
-                width: Math.max(0, viewport.width - viewport.leftFade
-                                   - viewport.rightFade)
-                height: parent.height
+                x: -root.viewportInset
+                y: 0
+                width: viewport.width + root.viewportInset * 2
+                height: Metrics.capsuleHeight
+                radius: Math.min(width, height) / 2
                 color: "white"
-            }
-
-            Rectangle {
-                x: viewport.width - viewport.rightFade
-                width: viewport.rightFade
-                height: parent.height
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "white" }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
+                antialiasing: true
             }
         }
 
@@ -573,51 +403,20 @@ Item {
             source: viewport
             anchors.fill: viewport
             maskEnabled: true
-            maskSource: edgeMask
+            maskSource: capsuleMask
             maskThresholdMin: 0.5
             maskSpreadAtMin: 1.0
             autoPaddingEnabled: false
             z: 1
         }
-
-        Item {
-            id: arrowLayer
-
-            width: root.contentWidth
-            height: Metrics.capsuleHeight
-            visible: root.controls
-            z: 2
-
-            OverflowChevron {
-                x: Metrics.ambientNestedPadding + Metrics.borderWidth
-                y: (Metrics.capsuleHeight - height) / 2
-                pointsLeft: true
-                reveal: root.activeContent && root.capsuleHovered
-                        && root.canScrollLeft
-                onTriggered: root.scrollBy(-1)
-            }
-
-            OverflowChevron {
-                x: root.contentWidth - Metrics.ambientNestedPadding
-                   - Metrics.borderWidth - Metrics.ambientOverflowZone
-                y: (Metrics.capsuleHeight - height) / 2
-                pointsLeft: false
-                reveal: root.activeContent && root.capsuleHovered
-                        && root.canScrollRight
-                onTriggered: root.scrollBy(1)
-            }
-        }
     }
 
-    // Topmost wheel target. acceptedButtons: NoButton lets clicks reach icons
-    // and chevrons underneath while every wheel event is consumed by the
-    // capsule. Hover tracking lives here so the chevrons reveal across the
-    // whole capsule, not only over their own hit zones.
+    // Topmost wheel target. acceptedButtons: NoButton lets clicks reach the
+    // icons underneath while every wheel event is consumed by the capsule.
     MouseArea {
-        id: hoverTracker
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
-        hoverEnabled: true
+        hoverEnabled: false
         cursorShape: undefined
         z: 10
         onWheel: function(wheel) {

@@ -66,15 +66,6 @@ Singleton {
     // Pure Halo: a compact solid neutral disc around the active empty dot.
     readonly property int ambientHaloSize: 16
 
-    // Overflow navigation inside the window capsule. The chevrons are overlays:
-    // both side zones are reserved whenever scrolling is possible, so revealing
-    // them never changes the capsule width or shifts the icons.
-    readonly property int ambientOverflowZone: 16
-    readonly property int ambientOverflowChevron: 10
-    readonly property real ambientOverflowStroke: 1.5
-    readonly property int ambientOverflowHitHeight: 24
-    readonly property int ambientOverflowFade: 14
-
     // Media
     readonly property int mediaWidth: 168
     readonly property int mediaCompactWidth: 132

@@ -39,11 +39,11 @@ Crosswalk from the supplied visual reference and the subsequent corrections to t
 | nested window capsule | layout | `Metrics.capsuleHeight` (26), `ambientNestedPadding` (1) | `Theme.surfaceHover` | radius `min(width,height)/2`, edge inset 11 | pure halo |
 | window cell / active backing | focus | `Metrics.ambientWindowCell` (22 cell) / `Metrics.ambientActiveBackingSize` (26 highlight) | `Theme.surfacePressed` | neutral translucent circle under the untouched icon | pure halo |
 | window gap | layout | `Metrics.ambientWindowGap` (5) | — | logical px | new correction |
-| overflow edge zones | interaction | `ambientOverflowZone` (16) | — | reserved on both sides only when maxWidth is exhausted | hover reveal |
-| overflow chevrons | interaction | `ambientOverflowChevron` (10), `ambientOverflowStroke` (1.5), `ambientOverflowHitHeight` (24) | `Theme.foreground` | overlay chevrons, round caps/joins, no surface/border/shadow | hover reveal |
-| overflow edge mask | presentation | `ambientOverflowFade` (14) | alpha-only gradient | MultiEffect on viewport content only; never blurs or covers the surface | hover reveal |
-| overflow navigation | interaction | inner wheel/touchpad + hover chevrons | — | chevron scrolls one position without focus change; wheel keeps stepWindow; event consumed | hover reveal |
-| max visible windows | responsive | `AmbientLayout.layout()` | — | fills all available width; overflow reserves two 16 px edge zones | hover reveal |
+| Content Peek width | layout | `AmbientLayout.peekLayout()` | — | natural width up to maxWidth; no fixed icon count | content peek |
+| Content Peek edge | presentation | `gap + cell/2` at a hidden edge | — | half of the next/previous icon; no reserved zone | content peek |
+| Content Peek clip | presentation | MultiEffect alpha mask | rounded inner capsule | clips only viewport content; no fade/stroke/indicator | content peek |
+| window auto-reveal | interaction | `peekLayout.scrollOffset` + `Motion.ambientFocus` | — | focused icon fully visible; centred where possible | content peek |
+| max visible windows | responsive | `AmbientLayout.peekLayout()` | — | fills available width; Content Peek handles the boundary | content peek |
 | window order | layout | `lastIpcObject.at` x → y → address | — | compositor-spatial, not launch order | new correction |
 | focus identity | state | normalized Hyprland window address | — | activewindowv2 / initial activewindow | new correction |
 | workspace scroll | interaction | `MouseArea.onWheel` + `angleDelta`/`pixelDelta` | — | outer capsule; one step per gesture | new correction |

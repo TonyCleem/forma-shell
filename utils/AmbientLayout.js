@@ -1,81 +1,111 @@
 .pragma library
 
 // Pure layout math shared by the Ambient slot delegate and its nested window
-// strip. Keeping it here guarantees that the slot width, the visible window
-// count and the overflow navigation are always derived from the same formula.
+// strip. The capsule expands to the natural width of the window row while it
+// fits in maxWidth. Beyond that boundary the layout keeps the largest possible
+// run of full icons and exposes half of the previous/next icon at the clipped
+// edges (Content Peek). There is no fixed icon limit and no reserved overflow
+// zone; a side without hidden windows gets only the standard inner padding.
 
-function reservedEdgeWidth(options) {
-    return 2 * options.edgeZone;
-}
-
-function contentWidth(count, options, controls) {
+function contentWidth(count, options) {
     if (count <= 0)
         return 0;
 
-    let width = 2 * (options.padding + options.borderWidth)
-                + count * options.cell
-                + Math.max(0, count - 1) * options.gap;
-
-    if (controls)
-        width += reservedEdgeWidth(options);
-
-    return width;
+    return 2 * (options.padding + options.borderWidth)
+           + count * options.cell
+           + Math.max(0, count - 1) * options.gap;
 }
 
-function capacity(maxWidth, options, controls) {
-    if (maxWidth <= 0)
-        return 0;
+function peekLayout(windowCount, activeIndex, maxWidth, options) {
+    const outPadding = options.padding + options.borderWidth;
+    const cell = options.cell;
+    const gap = options.gap;
+    const step = cell + gap;
+    const half = cell / 2;
+    const limit = Math.max(0, maxWidth);
 
-    const available = maxWidth
-                      - 2 * (options.padding + options.borderWidth)
-                      - (controls ? reservedEdgeWidth(options) : 0);
-
-    return Math.max(0,
-                    Math.floor((available + options.gap)
-                               / (options.cell + options.gap)));
-}
-
-// Returns the number of windows that fit, whether the overflow chevrons are
-// needed, and the exact content width for that state. When controls are
-// enabled, both side zones are reserved for the overlay chevrons; the zones
-// exist independently of hover, so the capsule never changes width when the
-// chevrons fade in or out.
-function layout(windowCount, maxWidth, options) {
     if (windowCount <= 0) {
         return {
-            count: 0,
-            overflow: false,
-            controls: false,
-            width: 0
+            width: 0,
+            contentWidth: 0,
+            first: 0,
+            last: -1,
+            leftPeek: false,
+            rightPeek: false,
+            scrollOffset: 0,
+            fullCount: 0,
+            overflow: false
         };
     }
 
-    const plainCapacity = capacity(maxWidth, options, false);
-    if (windowCount <= plainCapacity) {
+    const naturalWidth = contentWidth(windowCount, options);
+    if (naturalWidth <= limit + 0.5) {
         return {
-            count: windowCount,
-            overflow: false,
-            controls: false,
-            width: contentWidth(windowCount, options, false)
+            width: naturalWidth,
+            contentWidth: naturalWidth - 2 * outPadding,
+            first: 0,
+            last: windowCount - 1,
+            leftPeek: false,
+            rightPeek: false,
+            scrollOffset: 0,
+            fullCount: windowCount,
+            overflow: false
         };
     }
 
-    const controlsCapacity = capacity(maxWidth, options, true);
-    if (controlsCapacity >= 1) {
-        const count = Math.min(windowCount, controlsCapacity);
-        return {
-            count: count,
-            overflow: windowCount > count,
-            controls: true,
-            width: contentWidth(count, options, true)
-        };
+    const anchor = activeIndex >= 0
+                   ? Math.min(windowCount - 1, activeIndex) : 0;
+
+    // Find the largest fully visible run around the focused window whose
+    // content plus the necessary half-peeks fits within maxWidth.
+    for (let count = windowCount - 1; count >= 1; count--) {
+        const first = Math.max(0,
+                               Math.min(windowCount - count,
+                                        anchor - Math.floor((count - 1) / 2)));
+        const last = first + count - 1;
+        const leftPeek = first > 0;
+        const rightPeek = last < windowCount - 1;
+        const innerWidth = count * cell
+                           + Math.max(0, count - 1) * gap
+                           + (leftPeek ? gap + half : 0)
+                           + (rightPeek ? gap + half : 0);
+        const width = 2 * outPadding + innerWidth;
+
+        if (width <= limit + 0.5) {
+            return {
+                width: width,
+                contentWidth: innerWidth,
+                first: first,
+                last: last,
+                leftPeek: leftPeek,
+                rightPeek: rightPeek,
+                scrollOffset: first * step
+                              - (leftPeek ? gap + half : 0),
+                fullCount: count,
+                overflow: true
+            };
+        }
     }
 
-    const count = Math.min(windowCount, Math.max(1, plainCapacity));
+    // Extremely narrow capsule: keep one icon anchored to the focused window
+    // and let the rounded clip handle the remaining space.
+    const first = Math.max(0, Math.min(windowCount - 1, anchor));
+    const leftPeek = first > 0;
+    const rightPeek = first < windowCount - 1;
+    const innerWidth = cell
+                       + (leftPeek ? gap + half : 0)
+                       + (rightPeek ? gap + half : 0);
+    const width = Math.min(2 * outPadding + innerWidth, limit);
+
     return {
-        count: count,
-        overflow: windowCount > count,
-        controls: false,
-        width: contentWidth(count, options, false)
+        width: width,
+        contentWidth: Math.max(0, width - 2 * outPadding),
+        first: first,
+        last: first,
+        leftPeek: leftPeek,
+        rightPeek: rightPeek,
+        scrollOffset: first * step - (leftPeek ? gap + half : 0),
+        fullCount: 1,
+        overflow: true
     };
 }

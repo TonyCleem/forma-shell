@@ -25,12 +25,6 @@ Singleton {
     readonly property int ambientFade: 180
     readonly property int ambientEasing: Easing.OutCubic
 
-    // Overlay chevrons and the edge mask of the window capsule.
-    readonly property int ambientChevronIn: 140
-    readonly property int ambientChevronOut: 120
-    readonly property int ambientChevronHover: 100
-    readonly property int ambientEdgeFade: 150
-
     readonly property int easeOut: Easing.OutCubic
     readonly property int easeInOut: Easing.InOutCubic
     readonly property int easeStandard: Easing.OutQuart

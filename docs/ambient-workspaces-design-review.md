@@ -1,17 +1,17 @@
 # Ambient Workspaces — design review
 
-Среда: Hyprland 0.57.2, Quickshell 0.3.2, eDP-1 1.5 и HDMI-A-1 1.0. Проверка на eDP-1 при scale 1.5, тёмная тема, 1280 logical px; HDMI-A-1 не изменялся. Эталон — приложенное изображение Ambient; HTML-файл `forma-ambient-reference.html` в проекте отсутствует.
+Среда: Hyprland 0.57.2, Quickshell, eDP-1 1.5 (1280 × 720 logical), тёмная тема. HDMI-A-1 в текущей сессии не подключён; масштабы 1.0/2.0 не проверялись без изменения конфигурации монитора. Эталон — приложенное изображение Ambient; HTML-файл `forma-ambient-reference.html` в проекте отсутствует.
 
-Свидетельства: `docs/screenshots/purehalo-active-start.png`, `purehalo-active-middle.png`, `purehalo-halo-end.png`, `purehalo-active-window-chatgpt.png`, `purehalo-hover-dot.png`, `purehalo-transition-halo-mid.png`, `purehalo-transition-halo-end.png`, `purehalo-backing-mid.png`, `purehalo-backing-end.png`, `ambient-hover-reveal-right.png`, `ambient-hover-reveal-both.png`, `ambient-hover-reveal-left.png`, `ambient-hover-reveal-idle.png`, `ambient-hover-reveal-none.png`, `ambient-hover-reveal-appear-mid.png`, `ambient-hover-reveal-appear-end.png`. Дополнительно проверены клик, hover, hover-шевроны, внешний/внутренний wheel через `wlr-virtual-pointer` и логи Quickshell.
+Свидетельства: `docs/screenshots/content-peek-start.png`, `content-peek-middle.png`, `content-peek-end.png`, `content-peek-no-overflow.png`, `purehalo-active-start.png`, `purehalo-active-middle.png`, `purehalo-halo-end.png`, `purehalo-active-window-chatgpt.png`, `purehalo-hover-dot.png`, `purehalo-transition-halo-mid.png`, `purehalo-transition-halo-end.png`, `purehalo-backing-mid.png`, `purehalo-backing-end.png`. Дополнительно проверены клик, hover, внешний/внутренний wheel через `wlr-virtual-pointer` и логи Quickshell.
 
 ## Оценки
 
 | Измерение | Оценка | Наблюдение |
 | --- | --- | --- |
 | Philosophy consistency | 8/10 | Одна капсула, четыре состояния, спокойные токены; Pure Halo и вложенная капсула читаются как части одной системы. |
-| Visual hierarchy | 9/10 | Активное окно выделено нейтральной подложкой; все точки одного диаметра, Pure Halo даёт активному пустому workspace мягкий акцент; overflow-шевроны появляются только при hover. |
+| Visual hierarchy | 9/10 | Активное окно выделено нейтральной подложкой; все точки одного диаметра, Pure Halo даёт активному пустому workspace мягкий акцент; Content Peek обозначает скрытые окна половинами иконок без стрелок. |
 | Detail execution | 9/10 | Для точек крайний inset 11 px; активная капсула окон у края — контурный inset 3; шаг точек 10 px; вложенная капсула 26, активная подложка 26; Pure Halo — сплошной круг 16, центрированный на точке. |
-| Functionality | 9/10 | Число окон динамическое до safe gap соседних секций; hover-шевроны и колесо работают, ручной scroll не сбрасывается при пересборке списка, auto-reveal сохраняет активное окно видимым; физический тачпад не инжектировался. |
+| Functionality | 9/10 | Ширина капсулы и ряд видимых окон пересчитываются по доступной ширине; Content Peek, колесо и auto-reveal работают, ручной scroll не сбрасывается при пересборке списка; физический тачпад не инжектировался. |
 | Innovation / appropriateness | 8/10 | Три уровня нейтральных полупрозрачных подложек и единая перемещаемая активная подложка дают характер без декоративного свечения и лишних обводок. |
 
 ## Keep
@@ -21,7 +21,8 @@
 - Вложенная капсула 26 px; у края контурный inset 3 px, для точек — 11 px; расстояние до соседней точки 10 px.
 - Row-раскладка: зазор 10 px между точками/капсулой не меняется во время анимации; для точек 11 px, у активной капсулы у края 3 px.
 - Точка 8 px во всех состояниях, шаг 10 px, Pure Halo disc 16 px, иконка приложения 18 px; круг не меняет диаметр точек.
-- Две краевые зоны по 16 px резервируются только после исчерпания maxWidth; минималистичные шевроны 10 × 10 (stroke 1.5, hit-area 16 × 24) проявляются при hover, не имеют подложки/рамки/тени и не сдвигают Search.
+- При исчерпании maxWidth включается Content Peek: на скрытом крае видна половина соседней иконки, на стороне без скрытых окон остаётся стандартный внутренний отступ; стрелок, зон и дополнительных индикаторов нет.
+- Содержимое обрезается по скруглённой форме внутренней капсулы; шаг иконок не меняется, иконки не сжимаются, соседние виджеты не перекрываются.
 - Pure Halo — компактный сплошной круг/opacity без scale; при деактивации старая капсула гаснет вместе с иконками, активная подложка снимается, а точка проявляется под гаснущей оболочкой.
 - Спокойная нейтральная иерархия: `surfaceVariant` → `surfaceHover` → `surfacePressed`; без градиентов, свечения и обводок у индикаторов.
 - Разделение внешнего и внутреннего wheel с поглощением события.
@@ -30,8 +31,8 @@
 ## Fix / polish
 
 - P2: при закрытии окна тайл исчезает сразу, а капсула плавно сжимается. Это ожидаемо для закрытого окна, но exit-fade тайла потребовал бы отдельной модели уходящих элементов.
-- Resolved: hit-area шеврона 16 × 24 больше видимого глифа 10 × 10 и не перекрывает иконки; при hover яркость плавно меняется 100 ms.
-- P3: edge mask добавляет один проход MultiEffect на viewport; для 5–17 мелких иконок это незаметно, но при расширении компонента стоит перепроверить стоимость.
+- Resolved: Content Peek не резервирует пустые зоны и не показывает стрелки; половина иконки читается как продолжение ряда, а активная иконка всегда видна полностью.
+- P3: скруглённый clip через MultiEffect добавляет один проход на viewport; для 5–17 мелких иконок это незаметно, но при расширении компонента стоит перепроверить стоимость.
 - P2: референсная доска показывает 7 слотов, текущая конфигурация — 5 (`ShellConfig.workspaceWindow`). Компонент адаптируется к 7 без изменения кода; 5 сохранено как существующая компактная архитектура.
 - Resolved: активная подложка нейтральная (`surfacePressed`), иконки приложений больше не перекрашиваются и сохраняют исходные цвета.
 
