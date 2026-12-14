@@ -63,6 +63,17 @@ Singleton {
     readonly property int ambientWindowGap: 5
     readonly property int ambientWindowIcon: 18
 
+    // Workspace drag capsule: app icons in one row, 5 px gap, up to five.
+    // Width is derived from the existing cell/gap/inset tokens:
+    // 2 * (ambientNestedPadding + borderWidth) + n * cell + (n - 1) * gap.
+    readonly property int workspaceCapsuleMaxApps: 5
+    readonly property int workspaceCapsuleEmptyDot: 6
+
+    // Dashed workspace drop target.
+    readonly property int workspaceDropRingSize: 16
+    readonly property real workspaceDropStroke: 1.5
+    readonly property real workspaceDropDash: 2
+
     // Pure Halo: a compact solid neutral disc around the active empty dot.
     readonly property int ambientHaloSize: 16
 

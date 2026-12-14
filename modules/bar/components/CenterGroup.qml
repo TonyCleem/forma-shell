@@ -15,6 +15,7 @@ Item {
     required property Item rightSection
     required property var screen
     property var barWindow: null
+    property alias ambient: ambient
 
     readonly property real safeGap: Metrics.centerSafeGap
     readonly property real leftBoundary: leftSection

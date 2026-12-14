@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace apps capsule — preview</title>
+<style>
+  :root{
+    --bg:#090E0F;
+    --panel:#101718;
+    --panel-2:#0C1314;
+    --fg:#E9EFEC;
+    --muted:#94A19C;
+    --primary:#A9D6BE;
+    --outline:rgba(255,255,255,.10);
+    --outline-soft:rgba(255,255,255,.06);
+    --pressed:rgba(255,255,255,.18);
+    --hover:rgba(255,255,255,.12);
+    --sep:rgba(255,255,255,.08);
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Open Sans","Noto Sans",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  :focus-visible{outline:2px solid rgba(169,214,190,.55);outline-offset:2px}
+  .i,.gi{
+    display:block;fill:none;stroke:currentColor;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round;
+  }
+  .gi{width:18px;height:18px}
+
+  .sheet{max-width:1180px;margin:0 auto;padding:18px 20px 26px;display:flex;flex-direction:column;gap:12px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;min-height:36px}
+  .brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+  .brand b{font-size:10px;letter-spacing:.18em;font-weight:600;color:#C9D4CF}
+  .brand span{font-size:10.5px;color:#66726E}
+  .head h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.1px}
+  .head .meta{font-size:10px;color:#5E6A66;white-space:nowrap}
+
+  .card{
+    background:var(--panel);border:1px solid var(--outline-soft);border-radius:16px;
+    box-shadow:0 14px 40px rgba(0,0,0,.22);
+  }
+  .top{display:grid;grid-template-columns:1.42fr 1fr;gap:12px}
+
+  /* hero */
+  .hero{
+    position:relative;overflow:hidden;min-height:326px;
+    display:flex;flex-direction:column;
+    background:
+      radial-gradient(90% 80% at 16% 4%, rgba(169,214,190,.09), transparent 60%),
+      radial-gradient(80% 80% at 88% 94%, rgba(159,201,214,.08), transparent 64%),
+      linear-gradient(158deg,#082226 0%,#071C21 54%,#050F12 100%);
+  }
+  .hero-topo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .hero-head{
+    position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
+    gap:12px;padding:14px 16px 0;
+  }
+  .kicker{
+    display:inline-grid;place-items:center;height:20px;padding:0 7px;border-radius:6px;
+    font-size:9.5px;font-weight:600;letter-spacing:.08em;color:var(--muted);
+    border:1px solid var(--outline);background:rgba(9,16,17,.32);
+  }
+  .hero-state{font-size:11px;color:#B9C5C0;letter-spacing:.15px}
+  .hero-stage{
+    position:relative;z-index:2;flex:1;min-height:216px;
+    display:grid;place-items:center;
+  }
+  .hero-stage > #heroStack{
+    transform:scale(4);transform-origin:center center;
+    filter:drop-shadow(0 14px 26px rgba(0,0,0,.38));
+  }
+  .hero-foot{
+    position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
+    gap:16px;padding:0 16px 14px;
+  }
+  .hero-apps{font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .controls{display:flex;gap:6px;flex:none}
+  .chip{
+    height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--outline);
+    font-size:10.5px;font-weight:500;color:#AAB5B0;white-space:nowrap;
+    transition:background .12s,color .12s,border-color .12s;
+  }
+  .chip:hover{background:rgba(255,255,255,.06);color:#E1E8E4}
+  .chip[aria-pressed="true"]{
+    background:rgba(169,214,190,.13);border-color:rgba(169,214,190,.38);color:var(--primary);
+  }
+
+  /* ---------- the widget: horizontal capsule stack ---------- */
+  .ws-capsule{
+    position:relative;flex:none;height:26px;border-radius:13px;
+    background:rgba(255,255,255,.10);
+    border:1px solid rgba(255,255,255,.09);
+    box-shadow:0 6px 16px rgba(0,0,0,.30);
+    transition:opacity .12s;
+  }
+  .ws-capsule.ghost{opacity:.7}
+  .ws-app{
+    position:absolute;top:2px;width:22px;height:22px;
+    display:grid;place-items:center;color:var(--fg);
+  }
+  .ws-app .gi{width:18px;height:18px}
+  .ws-empty-dot{
+    position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;
+    transform:translate(-50%,-50%);background:rgba(233,239,236,.22);
+  }
+
+  /* spec */
+  .spec{padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px}
+  .spec h2,.states h2,.context h2{
+    margin:0;font-size:10px;letter-spacing:.13em;font-weight:600;color:#8D9994;text-transform:uppercase;
+  }
+  .anatomy{display:flex;align-items:center;gap:14px;padding:2px 0}
+  .anatomy .ws-capsule{box-shadow:none}
+  .anatomy-copy{display:flex;flex-direction:column;gap:2px}
+  .anatomy-copy b{font-size:10px;font-weight:500;color:#B4C0BB}
+  .anatomy-copy span{font-size:9px;color:#6D7974}
+  .spec-list{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin:0}
+  .spec-list div{display:flex;justify-content:space-between;gap:8px;padding:3.5px 0;border-bottom:1px solid var(--outline-soft)}
+  .spec-list dt{font-size:9.5px;color:#6F7B76}
+  .spec-list dd{margin:0;font-size:9.5px;font-weight:600;color:#C4CFCA;font-variant-numeric:tabular-nums}
+  .spec-notes{display:flex;flex-direction:column;gap:3px;margin-top:auto}
+  .spec-notes p{margin:0;font-size:9.5px;line-height:1.45;color:#6F7B76}
+  .spec-notes b{color:#AEBAB4;font-weight:500}
+
+  /* states */
+  .states{display:flex;flex-direction:column;gap:8px}
+  .states-head{display:flex;align-items:baseline;justify-content:space-between}
+  .states-head span{font-size:9.5px;color:#5E6A66}
+  .state-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .state-card{
+    height:136px;padding:10px 10px 9px;border-radius:13px;border:1px solid var(--outline-soft);
+    background:var(--panel-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    transition:background .12s,border-color .12s;
+  }
+  .state-card:hover{background:#111A1B}
+  .state-card[aria-pressed="true"]{border-color:rgba(169,214,190,.42);background:rgba(169,214,190,.055)}
+  .state-card .ws-capsule{margin-bottom:2px}
+  .state-copy{display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;max-width:100%}
+  .state-copy b{font-size:10.5px;font-weight:500;color:#CFD8D4}
+  .state-copy span{font-size:9px;color:#66726E;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .state-card[aria-pressed="true"] .state-copy b{color:var(--fg)}
+
+  /* context */
+  .context{padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px}
+  .context-head{display:flex;align-items:baseline;justify-content:space-between}
+  .context-head span{font-size:9.5px;color:#5E6A66}
+  .ctx-strip{
+    display:flex;align-items:center;gap:34px;padding:9px 18px;border-radius:13px;
+    background:rgba(255,255,255,.085);border:1px solid rgba(255,255,255,.055);
+    min-height:82px;
+  }
+  .ctx-item{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:42px}
+  .ctx-item > span{font-size:9px;color:#6D7974;white-space:nowrap}
+  .win-ghost{
+    width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+    background:var(--pressed);border:1px solid rgba(255,255,255,.10);
+    box-shadow:0 5px 12px rgba(0,0,0,.30);opacity:.7;color:var(--fg);
+  }
+  .win-ghost .i{width:18px;height:18px}
+
+  .foot{font-size:9.5px;color:#56615D;line-height:1.5;padding:0 2px}
+  .foot b{color:#7B8782;font-weight:500}
+
+  @media (max-width:980px){
+    .top{grid-template-columns:1fr}
+    .state-grid{grid-template-columns:repeat(3,1fr)}
+    .head h1{font-size:14px}
+    .head .meta{display:none}
+  }
+  @media (max-width:640px){
+    .sheet{padding:12px}
+    .state-grid{grid-template-columns:repeat(2,1fr)}
+    .ctx-strip{gap:20px;overflow-x:auto}
+    .hero-foot{align-items:flex-start;flex-direction:column}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition-duration:0s!important;animation-duration:0s!important}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M4.4 12h15.2"/><path d="M12 4.4c2.3 2.3 2.3 12.9 0 15.2M12 4.4c-2.3 2.3-2.3 12.9 0 15.2"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9.2 17.8V6.4l8.6-1.9v11.4"/><circle cx="6.9" cy="17.9" r="2.3"/><circle cx="15.5" cy="16" r="2.3"/></symbol>
+    <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M6.6 4.2h10.9a1.5 1.5 0 0 1 1.5 1.5v12.6a1.5 1.5 0 0 1-1.5 1.5H6.6a1.6 1.6 0 0 1-1.6-1.6V5.8a1.6 1.6 0 0 1 1.6-1.6z"/><path d="M8.6 8.2h6M8.6 11.6h6M8.6 15h3.6"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5.2 7.6 4.6 4.4-4.6 4.4"/><path d="M12.4 16.6h6.4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.4a7.2 7.2 0 0 1-10.6 6.4L5 19l1.4-4.3A7.2 7.2 0 1 1 20 11.4z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 7.6a2 2 0 0 1 2-2h3.3L11.2 7.5H18a2 2 0 0 1 2 2v6.9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5.4" y="4.4" width="13.2" height="15.2" rx="2"/><path d="M8.6 8.4h6.8"/><path d="M9 12.4h.01M12 12.4h.01M15 12.4h.01M9 15.9h.01M12 15.9h.01M15 15.9h.01"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8.5h4.1M11.9 8.5H20M4 15.5h8.1M15.9 15.5H20"/><circle cx="10" cy="8.5" r="1.9" fill="currentColor" stroke="none"/><circle cx="14" cy="15.5" r="1.9" fill="currentColor" stroke="none"/></symbol>
+  </defs>
+</svg>
+
+<div class="sheet">
+  <header class="head">
+    <div>
+      <div class="brand"><b>FORMA SHELL</b><span>компонент · черновик</span></div>
+      <h1>Приложения пространства в капсуле</h1>
+    </div>
+    <div class="meta">preview · 1× и 4× · ghost 70 %</div>
+  </header>
+
+  <section class="top">
+    <div class="card hero" id="hero">
+      <svg class="hero-topo" viewBox="0 0 660 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+      <div class="hero-head">
+        <span class="kicker">4×</span>
+        <span class="hero-state" id="heroTitle">3 приложения</span>
+      </div>
+      <div class="hero-stage"><div id="heroStack"></div></div>
+      <div class="hero-foot">
+        <span class="hero-apps" id="heroApps">Kitty · Telegram · Firefox</span>
+        <div class="controls">
+          <button class="chip" id="ghostToggle" aria-pressed="false">Ghost 70 %</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="card spec">
+      <h2>Композиция</h2>
+      <div class="anatomy">
+        <div id="anatomyStack"></div>
+        <div class="anatomy-copy">
+          <b>капсула 26 · ячейка 22 · иконка 18</b>
+          <span>зазор 5 · без наложений</span>
+          <span>ширина 26–134</span>
+        </div>
+      </div>
+
+      <h2>Размеры</h2>
+      <dl class="spec-list">
+        <div><dt>Капсула</dt><dd>26</dd></div>
+        <div><dt>Ячейка</dt><dd>22</dd></div>
+        <div><dt>Иконка</dt><dd>18</dd></div>
+        <div><dt>Зазор</dt><dd>5</dd></div>
+        <div><dt>Ширина</dt><dd>26–134</dd></div>
+        <div><dt>Иконок</dt><dd>до 5</dd></div>
+        <div><dt>Пусто</dt><dd>26</dd></div>
+        <div><dt>Ghost</dt><dd>70 %</dd></div>
+      </dl>
+
+      <div class="spec-notes">
+        <p><b>Иконки</b> идут в один ряд с зазором 5, без наложений.</p>
+        <p><b>До пяти:</b> показываем все иконки, без цифр и счётчиков.</p>
+        <p><b>Номер пространства</b> не показывается; только иконки.</p>
+      </div>
+    </aside>
+  </section>
+
+  <section class="states">
+    <div class="states-head"><h2>Состояния</h2><span>1× · реальный размер</span></div>
+    <div class="state-grid" id="stateGrid" role="group" aria-label="Состояния капсулы"></div>
+  </section>
+
+  <section class="card context">
+    <div class="context-head">
+      <h2>В контексте</h2>
+      <span>капсула · ghost окна</span>
+    </div>
+    <div class="ctx-strip">
+      <div class="ctx-item">
+        <div id="ctxStack"></div>
+        <span>приложения в капсуле</span>
+      </div>
+      <div class="ctx-item">
+        <div class="win-ghost"><svg class="i"><use href="#i-globe"/></svg></div>
+        <span>окно · drag ghost</span>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <b>Прототип.</b> Здесь монохромные глифы; в QML — реальные иконки приложений.
+    Это самостоятельный виджет предпросмотра: без номера и счётчика.
+    В основном макете эта капсула используется как ghost перетаскиваемого пространства.
+  </footer>
+</div>
+
+<script>
+(function(){
+  const APPS = {
+    files:     {name:'Files',      icon:'i-folder'},
+    spotify:   {name:'Spotify',    icon:'i-music'},
+    obsidian:  {name:'Obsidian',   icon:'i-notebook'},
+    kitty:     {name:'Kitty',      icon:'i-terminal'},
+    telegram:  {name:'Telegram',   icon:'i-chat'},
+    firefox:   {name:'Firefox',    icon:'i-globe'},
+    calc:      {name:'Calculator', icon:'i-calc'},
+    settings:  {name:'Settings',   icon:'i-sliders'}
+  };
+
+  const STATES = [
+    {key:'empty', apps:[], label:'Пусто', sub:'нет приложений'},
+    {key:'one', apps:['files'], label:'1 приложение', sub:'Files'},
+    {key:'two', apps:['spotify','obsidian'], label:'2 приложения', sub:'Spotify · Obsidian'},
+    {key:'three', apps:['kitty','telegram','firefox'], label:'3 приложения', sub:'Kitty · Telegram · Firefox'},
+    {key:'five', apps:['firefox','spotify','telegram','obsidian','files'], label:'5 приложений', sub:'все приложения'}
+  ];
+
+  const stateGrid = document.getElementById('stateGrid');
+  const heroStack = document.getElementById('heroStack');
+  const heroTitle = document.getElementById('heroTitle');
+  const heroApps = document.getElementById('heroApps');
+  const ctxStack = document.getElementById('ctxStack');
+  const anatomyStack = document.getElementById('anatomyStack');
+  const ghostToggle = document.getElementById('ghostToggle');
+
+  let currentKey = 'three';
+  let ghostOn = false;
+
+  function plural(n){
+    if (n % 10 === 1 && n % 100 !== 11) return 'приложение';
+    if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) return 'приложения';
+    return 'приложений';
+  }
+
+  function buildCapsule(state, options){
+    const ghost = !!options.ghost;
+    const apps = state.apps.slice(0, 5);
+    const capsule = document.createElement('div');
+    capsule.className = 'ws-capsule' + (ghost ? ' ghost' : '');
+
+    if (apps.length === 0) {
+      capsule.style.width = '26px';
+      capsule.style.height = '26px';
+      const dot = document.createElement('span');
+      dot.className = 'ws-empty-dot';
+      capsule.appendChild(dot);
+      capsule.setAttribute('aria-label', 'Пустая капсула приложений');
+      return capsule;
+    }
+
+    const width = 27 * apps.length - 1;
+    capsule.style.width = width + 'px';
+    capsule.style.height = '26px';
+    capsule.setAttribute('role', 'img');
+    capsule.setAttribute('aria-label',
+      'Приложения: ' + state.apps.slice(0, 5).map(id => APPS[id].name).join(', ')
+      + (state.apps.length > 5 ? ', ещё ' + (state.apps.length - 5) : ''));
+
+    apps.forEach((id, index) => {
+      const app = APPS[id];
+      const cell = document.createElement('span');
+      cell.className = 'ws-app';
+      cell.style.left = (2 + index * 27) + 'px';
+      cell.innerHTML = '<svg class="gi"><use href="#' + app.icon + '"/></svg>';
+      capsule.appendChild(cell);
+    });
+
+    return capsule;
+  }
+
+  function stateByKey(key){
+    return STATES.find(state => state.key === key) || STATES[3];
+  }
+
+  function renderStateCards(){
+    stateGrid.innerHTML = '';
+    STATES.forEach(state => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'state-card';
+      card.setAttribute('aria-pressed', String(state.key === currentKey));
+      card.dataset.key = state.key;
+
+      card.appendChild(buildCapsule(state, {ghost: false}));
+
+      const copy = document.createElement('span');
+      copy.className = 'state-copy';
+      const title = document.createElement('b');
+      title.textContent = state.label;
+      const sub = document.createElement('span');
+      sub.textContent = state.sub;
+      copy.appendChild(title);
+      copy.appendChild(sub);
+      card.appendChild(copy);
+
+      card.addEventListener('click', () => {
+        currentKey = state.key;
+        render();
+      });
+      stateGrid.appendChild(card);
+    });
+  }
+
+  function render(){
+    const state = stateByKey(currentKey);
+
+    heroStack.innerHTML = '';
+    heroStack.appendChild(buildCapsule(state, {ghost: ghostOn}));
+    heroTitle.textContent = state.apps.length
+      ? state.apps.length + ' ' + plural(state.apps.length)
+      : 'Пусто';
+    heroApps.textContent = state.apps.length
+      ? state.apps.slice(0, 5).map(id => APPS[id].name).join(' · ')
+        + (state.apps.length > 5 ? ' +' + (state.apps.length - 5) : '')
+      : 'нет приложений';
+
+    ctxStack.innerHTML = '';
+    ctxStack.appendChild(buildCapsule(state, {ghost: ghostOn}));
+
+    anatomyStack.innerHTML = '';
+    anatomyStack.appendChild(buildCapsule(stateByKey('three'), {ghost: false}));
+
+    ghostToggle.setAttribute('aria-pressed', String(ghostOn));
+    renderStateCards();
+  }
+
+  ghostToggle.addEventListener('click', () => {
+    ghostOn = !ghostOn;
+    render();
+  });
+
+  (function drawTopo(){
+    const svg = document.querySelector('.hero-topo');
+    const NS = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < 14; i++) {
+      const x = -40 + i * 52;
+      const a = 22 + 14 * Math.sin(i * 0.8);
+      const b = 30 + 16 * Math.cos(i * 1.2);
+      const d = 'M ' + x + ' -30 C ' + (x + a) + ' 70, ' + (x - b) + ' 150, ' + (x + 6) + ' 220 '
+        + 'C ' + (x + a * 1.2) + ' 280, ' + (x - b) + ' 320, ' + (x + 10) + ' 380';
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', i % 5 === 2 ? '#A9D6BE' : '#8FD3DC');
+      path.setAttribute('stroke-opacity', (0.018 + 0.02 * Math.abs(Math.sin(i * 0.7))).toFixed(3));
+      path.setAttribute('stroke-width', i % 4 === 0 ? '1.2' : '1');
+      svg.appendChild(path);
+    }
+  })();
+
+  render();
+})();
+</script>
+</body>
+</html>

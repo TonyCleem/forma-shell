@@ -62,6 +62,12 @@ Singleton {
     readonly property real opacitySubtle: 0.24
     readonly property real opacityTrack: 0.10
     readonly property real opacityHover: 0.90
+    // Floating drag ghost: 70% keeps the surface recognizable while the
+    // dashed drop target underneath remains visible.
+    readonly property real opacityDragGhost: 0.70
+    // Workspace source during a swap and the target's accent fill.
+    readonly property real opacityWorkspaceSource: 0.35
+    readonly property real opacityDropFill: 0.08
 
     // Workspace dots: inactive states are deliberately quieter than the
     // active Pure Halo, while remaining distinguishable by contrast.

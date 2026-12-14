@@ -22,7 +22,21 @@ Rectangle {
     property real wheelAngleAccum: 0
     property bool wheelGestureLocked: false
 
-    readonly property var slots: CompositorService.workspacesFor(screen)
+    // User-defined order of workspace entries in the strip. Empty means the
+    // compositor's natural id order. The order lives for the session; the
+    // active workspace itself is still owned by the compositor.
+    property var workspaceOrder: []
+    readonly property var serviceSlots: CompositorService.workspacesFor(screen)
+    readonly property var slots: {
+        const source = serviceSlots;
+        if (workspaceOrder.length === 0)
+            return source;
+        const rank = id => {
+            const index = workspaceOrder.indexOf(id);
+            return index < 0 ? 10000 + id : index;
+        };
+        return source.slice().sort((a, b) => rank(a.id) - rank(b.id));
+    }
     readonly property var allWindows: AppService.runningWindowsFor(screen)
     readonly property int slotCount: slots.length
     readonly property int activeIndex: {
@@ -124,6 +138,186 @@ Rectangle {
     function updateHover(px) {
         const index = indexAt(px);
         hoveredIndex = index >= 0 && !slots[index].active ? index : -1;
+    }
+
+    // Drop targets need a real hit test, not the clamped hover index: a
+    // pointer far outside the rail must cancel instead of snapping to an edge.
+    function targetIndexAt(px) {
+        if (slots.length === 0)
+            return -1;
+        const pad = Metrics.workspaceSpacing / 2 + 2;
+        for (let i = 0; i < slots.length; i++) {
+            const start = slotStartX(i);
+            const end = start + slotContentWidth(i);
+            if (px >= start - pad && px <= end + pad)
+                return i;
+        }
+        return -1;
+    }
+
+    // Workspace drag state. The DragHandler lives on each slot; the Bar owns
+    // the full-output ghost surface and reads these properties.
+    property bool workspaceDragActive: false
+    property int workspaceDragSourceId: -1
+    property int workspaceDragTargetId: -1
+    property var workspaceDragApps: []
+    property point workspaceDragPoint: Qt.point(0, 0)
+
+    function workspaceAppsFor(workspaceId) {
+        if (workspaceId === activeWorkspaceId)
+            return allWindows;
+        return AppService.windowsForWorkspace(screen, workspaceId);
+    }
+
+    function startWorkspaceDrag(workspaceId, scenePosition) {
+        workspaceDragSourceId = workspaceId;
+        workspaceDragTargetId = -1;
+        workspaceDragApps = workspaceAppsFor(workspaceId);
+        workspaceDragPoint = scenePosition;
+        workspaceDragActive = true;
+    }
+
+    function updateWorkspaceDrag(scenePosition) {
+        workspaceDragPoint = scenePosition;
+        if (!workspaceDragActive)
+            return;
+
+        const local = mapFromItem(null, scenePosition.x, scenePosition.y);
+        const overBar = local.y >= -8 && local.y <= height + 8;
+        const index = overBar ? targetIndexAt(local.x) : -1;
+        const target = index >= 0 && index < slots.length ? slots[index] : null;
+        workspaceDragTargetId = target && target.id !== workspaceDragSourceId
+                                ? target.id : -1;
+    }
+
+    // Window drag state: left drag moves a window to another workspace dot, or
+    // reorders it inside the active capsule. The window itself stays in place
+    // until the drop; the ghost follows the pointer and the tray marks the
+    // insertion point.
+    property bool windowDragActive: false
+    property bool windowDragInside: false
+    property int windowDragInsertion: -1
+    property string windowDragAddress: ""
+    property string windowDragAppId: ""
+    property string windowDragIconSource: ""
+    property rect windowDragIconRect: Qt.rect(0, 0, 0, 0)
+    property point windowDragPoint: Qt.point(0, 0)
+    property int windowDragTargetWs: -1
+
+    function activeStrip() {
+        if (activeIndex < 0)
+            return null;
+        const item = slotRepeater.itemAt(activeIndex);
+        return item ? item.stripItem : null;
+    }
+
+    function findWindowIndex(address) {
+        for (let i = 0; i < allWindows.length; i++) {
+            if (allWindows[i].address === address)
+                return i;
+        }
+        return -1;
+    }
+
+    function startWindowDrag(address, appId, iconSource, iconRect, scenePosition) {
+        windowDragAddress = address;
+        windowDragAppId = appId;
+        windowDragIconSource = iconSource;
+        windowDragIconRect = iconRect;
+        windowDragPoint = scenePosition;
+        windowDragTargetWs = -1;
+
+        // Start on the source position so the tray does not jump before the
+        // pointer has actually moved over another slot.
+        const source = findWindowIndex(address);
+        windowDragInside = true;
+        windowDragInsertion = source >= 0
+            ? Math.min(source, Math.max(0, allWindows.length - 1)) : 0;
+        windowDragActive = true;
+    }
+
+    function updateWindowDrag(scenePosition) {
+        windowDragPoint = scenePosition;
+        if (!windowDragActive)
+            return;
+
+        windowDragTargetWs = -1;
+        windowDragInsertion = -1;
+        windowDragInside = false;
+
+        const local = mapFromItem(null, scenePosition.x, scenePosition.y);
+        if (local.y < -8 || local.y > height + 8)
+            return;
+
+        const item = activeIndex >= 0 ? slotRepeater.itemAt(activeIndex) : null;
+        const strip = activeStrip();
+        if (item && strip && strip.width > 0) {
+            const left = item.x;
+            const right = item.x + item.width;
+            if (local.x >= left - 4 && local.x <= right + 4) {
+                const point = strip.mapFromItem(null,
+                                                scenePosition.x, scenePosition.y);
+                windowDragInside = true;
+                windowDragInsertion = strip.insertionAt(point.x);
+                return;
+            }
+        }
+
+        // Outside the active capsule: only inactive workspace dots are targets.
+        const index = targetIndexAt(local.x);
+        const target = index >= 0 && index < slots.length ? slots[index] : null;
+        if (target && !target.active)
+            windowDragTargetWs = target.id;
+    }
+
+    function finishWindowDrag() {
+        if (windowDragActive) {
+            if (windowDragTargetWs > 0 && windowDragAddress.length > 0) {
+                AppService.moveWindowToWorkspace(windowDragAddress,
+                                                windowDragTargetWs);
+            } else if (windowDragInside && windowDragInsertion >= 0
+                       && windowDragAddress.length > 0) {
+                AppService.reorderWindow(screen, windowDragAddress,
+                                         windowDragInsertion);
+            }
+        }
+        resetWindowDrag();
+    }
+
+    function cancelWindowDrag() {
+        resetWindowDrag();
+    }
+
+    function resetWindowDrag() {
+        windowDragActive = false;
+        windowDragInside = false;
+        windowDragInsertion = -1;
+        windowDragAddress = "";
+        windowDragAppId = "";
+        windowDragIconSource = "";
+        windowDragIconRect = Qt.rect(0, 0, 0, 0);
+        windowDragTargetWs = -1;
+    }
+
+    function finishWorkspaceDrag() {
+        if (workspaceDragActive
+                && workspaceDragTargetId !== -1
+                && workspaceDragTargetId !== workspaceDragSourceId) {
+            const order = slots.map(slot => slot.id);
+            const from = order.indexOf(workspaceDragSourceId);
+            const to = order.indexOf(workspaceDragTargetId);
+            if (from >= 0 && to >= 0) {
+                const tmp = order[from];
+                order[from] = order[to];
+                order[to] = tmp;
+                workspaceOrder = order;
+            }
+        }
+
+        workspaceDragActive = false;
+        workspaceDragSourceId = -1;
+        workspaceDragTargetId = -1;
+        workspaceDragApps = [];
     }
 
     function findRow(workspaceId) {
@@ -273,6 +467,7 @@ Rectangle {
 
     Row {
         id: slotRow
+        objectName: "ambientSlotRow"
 
         x: root.leftInset
         y: 0
@@ -292,53 +487,49 @@ Rectangle {
                 required property bool active
                 required property bool occupied
 
-                property var slotWindows: []
+                // Binding (not a copy): the active slot must follow the current
+                // window list immediately. A moved-out window used to leave the
+                // slot at its old four-window width, which made the capsule
+                // wider than its content and pushed the icons off-grid.
+                property var slotWindows: active ? root.allWindows : []
 
                 readonly property bool hovered: root.hoveredIndex === index && !active
                 readonly property bool hasWindows: slotWindows.length > 0
+                readonly property bool dragSource: root.workspaceDragActive
+                                                   && root.workspaceDragSourceId === workspaceId
 
                 width: active && hasWindows ? strip.implicitWidth
                                             : Metrics.dotSize
                 height: root.height
+                property alias stripItem: strip
+                readonly property real sourceContentOpacity: dragSource
+                    ? Theme.opacityWorkspaceSource : 1
+
+                DragHandler {
+                    // The slot position is owned by the Row and the width
+                    // binding. Without target: null DragHandler moves the slot
+                    // itself and leaves the rail displaced after the swap.
+                    target: null
+                    acceptedButtons: Qt.RightButton
+                    dragThreshold: 6
+                    cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+                    onActiveChanged: {
+                        if (active)
+                            root.startWorkspaceDrag(slot.workspaceId, centroid.scenePosition);
+                        else
+                            root.finishWorkspaceDrag();
+                    }
+                    onActiveTranslationChanged: {
+                        if (active)
+                            root.updateWorkspaceDrag(centroid.scenePosition);
+                    }
+                }
 
                 Behavior on width {
                     NumberAnimation {
                         duration: Theme.reduceMotion ? 0 : Motion.ambientExpand
                         easing.type: Motion.ambientEasing
-                    }
-                }
-
-                // Keep the last window list while the slot collapses: the old
-                // capsule fades out with its icons and the dot fades in
-                // underneath it, so deactivation is a cross-fade instead of an
-                // empty pill. The list is refreshed while this slot is active.
-                onActiveChanged: {
-                    if (active)
-                        slotWindows = root.allWindows;
-                }
-                Component.onCompleted: {
-                    if (active)
-                        slotWindows = root.allWindows;
-                }
-                Timer {
-                    id: windowSync
-                    interval: 0
-                    repeat: false
-                    onTriggered: {
-                        if (slot.active)
-                            slot.slotWindows = root.allWindows;
-                    }
-                }
-
-                Connections {
-                    target: root
-                    function onAllWindowsChanged() {
-                        // The window list can become empty one tick before the
-                        // active flags move to the next workspace. Defer the
-                        // update so a losing slot keeps its windows and can
-                        // collapse into a dot without an empty pill.
-                        if (slot.active)
-                            windowSync.restart();
                     }
                 }
 
@@ -354,7 +545,8 @@ Rectangle {
                     radius: width / 2
                     color: Theme.surfacePressed
                     antialiasing: true
-                    opacity: slot.active && !slot.hasWindows ? 1 : 0
+                    opacity: (slot.active && !slot.hasWindows ? 1 : 0)
+                             * slot.sourceContentOpacity
                     z: 0
 
                     Behavior on opacity {
@@ -385,7 +577,8 @@ Rectangle {
                                  : Theme.withAlpha(Theme.foreground,
                                                    Theme.opacityWorkspaceEmpty)))
                     antialiasing: true
-                    opacity: slot.active && slot.hasWindows ? 0 : 1
+                    opacity: (slot.active && slot.hasWindows ? 0 : 1)
+                             * slot.sourceContentOpacity
                     z: 1
 
                     Behavior on opacity {
@@ -417,7 +610,20 @@ Rectangle {
                     maxWidth: root.maxNestedWidth
                     activeContent: slot.active && slot.hasWindows
                     enabled: slot.active
+                    dimmed: slot.dragSource
+                    dragSourceAddress: root.windowDragAddress
+                    reorderActive: root.windowDragInside
+                    reorderIndex: root.windowDragInsertion
                     opacity: slot.active && slot.hasWindows ? 1 : 0
+                    onWindowDragStarted: function(address, appId, iconSource, iconRect, position) {
+                        root.startWindowDrag(address, appId, iconSource, iconRect, position);
+                    }
+                    onWindowDragMoved: function(position) {
+                        root.updateWindowDrag(position);
+                    }
+                    onWindowDragFinished: function(position) {
+                        root.finishWindowDrag();
+                    }
                     visible: opacity > 0.01
                     z: 2
 
@@ -436,6 +642,84 @@ Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    Canvas {
+        id: workspaceDropTarget
+
+        readonly property var targetSlot: {
+            const targetId = root.workspaceDragActive
+                ? root.workspaceDragTargetId
+                : (root.windowDragActive ? root.windowDragTargetWs : -1);
+            if (targetId < 0)
+                return null;
+            for (let i = 0; i < slotRepeater.count; i++) {
+                const item = slotRepeater.itemAt(i);
+                if (item && item.workspaceId === targetId)
+                    return item;
+            }
+            return null;
+        }
+        readonly property bool railTarget: targetSlot
+                                           ? targetSlot.width > Metrics.dotSize : false
+
+        visible: !!targetSlot
+        x: targetSlot ? slotRow.x + targetSlot.x
+                        - (railTarget ? 0
+                           : (Metrics.workspaceDropRingSize - targetSlot.width) / 2)
+                     : 0
+        y: targetSlot ? (railTarget
+                         ? (root.height - Metrics.capsuleHeight) / 2
+                         : (root.height - Metrics.workspaceDropRingSize) / 2)
+                     : 0
+        width: targetSlot ? (railTarget
+                             ? targetSlot.width
+                             : Metrics.workspaceDropRingSize) : 0
+        height: targetSlot ? (railTarget
+                              ? Metrics.capsuleHeight
+                              : Metrics.workspaceDropRingSize) : 0
+        z: 3
+
+        onTargetSlotChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+            if (!targetSlot)
+                return;
+
+            const stroke = Metrics.workspaceDropStroke;
+            const inset = stroke / 2;
+            ctx.strokeStyle = Theme.primary;
+            ctx.lineWidth = stroke;
+            ctx.setLineDash([Metrics.workspaceDropDash,
+                             Metrics.workspaceDropDash]);
+            ctx.fillStyle = Theme.withAlpha(Theme.primary, Theme.opacityDropFill);
+            ctx.beginPath();
+
+            if (railTarget) {
+                const w = width - stroke;
+                const h = height - stroke;
+                const r = h / 2;
+                ctx.moveTo(inset + r, inset);
+                ctx.lineTo(inset + w - r, inset);
+                ctx.arcTo(inset + w, inset, inset + w, inset + r, r);
+                ctx.lineTo(inset + w, inset + h - r);
+                ctx.arcTo(inset + w, inset + h, inset + w - r, inset + h, r);
+                ctx.lineTo(inset + r, inset + h);
+                ctx.arcTo(inset, inset + h, inset, inset + h - r, r);
+                ctx.lineTo(inset, inset + r);
+                ctx.arcTo(inset, inset, inset + r, inset, r);
+            } else {
+                ctx.arc(width / 2, height / 2,
+                        width / 2 - inset, 0, Math.PI * 2);
+            }
+
+            ctx.fill();
+            ctx.stroke();
         }
     }
 }

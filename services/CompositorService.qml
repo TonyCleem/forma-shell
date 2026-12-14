@@ -15,6 +15,74 @@ Singleton {
     readonly property string focusedWindowAddress: HyprlandAdapter.activeWindowAddress
     property int workspaceRevision: 0
 
+    // Short-lived optimistic state for actions initiated by the shell. Hyprland
+    // reports a moved window immediately, but the spatial x/y positions used for
+    // window order only settle after the layout animation (~500 ms). Applying
+    // the intended order/workspace locally keeps the bar in sync on the drop
+    // frame; the override expires once the compositor has caught up.
+    property int optimisticRevision: 0
+    property var pendingMoves: ({})
+    property var pendingOrders: ({})
+    property bool hasOptimisticState: false
+
+    function noteOptimisticState() {
+        let active = false;
+        const now = Date.now();
+        for (const address in root.pendingMoves) {
+            if (root.pendingMoves[address].expires > now)
+                active = true;
+            else
+                delete root.pendingMoves[address];
+        }
+        for (const workspaceId in root.pendingOrders) {
+            if (root.pendingOrders[workspaceId].expires > now)
+                active = true;
+            else
+                delete root.pendingOrders[workspaceId];
+        }
+        root.hasOptimisticState = active;
+        root.optimisticRevision++;
+        if (active)
+            optimisticExpiry.restart();
+    }
+
+    Timer {
+        id: optimisticExpiry
+        interval: 1800
+        repeat: false
+        onTriggered: root.noteOptimisticState()
+    }
+
+    function pendingWorkspaceFor(address) {
+        const pending = root.pendingMoves[address];
+        if (pending && pending.expires > Date.now())
+            return pending.ws;
+        return -1;
+    }
+
+    function normalizedAddressOf(toplevel) {
+        const ipc = toplevel.lastIpcObject || {};
+        return HyprlandAdapter.normalizeAddress(toplevel.address || ipc.address || "");
+    }
+
+    function effectiveWorkspaceFor(toplevel) {
+        const address = root.normalizedAddressOf(toplevel);
+        const pending = root.pendingWorkspaceFor(address);
+        if (pending >= 0)
+            return pending;
+        return toplevel.workspace ? toplevel.workspace.id : -1;
+    }
+
+    function windowCountFor(workspaceId) {
+        let count = 0;
+        const list = HyprlandAdapter.toplevels;
+        for (let i = 0; i < list.length; i++) {
+            if (root.effectiveWorkspaceFor(list[i]) === workspaceId)
+                count++;
+        }
+        return count;
+    }
+
     Connections {
         target: HyprlandAdapter
         function onWorkspaceActivity() {
@@ -34,8 +102,9 @@ Singleton {
     }
 
     function workspacesFor(screen) {
-        // Reading the revision makes this binding update on workspace events.
+        // Reading the revisions makes this binding update on workspace events.
         root.workspaceRevision;
+        root.optimisticRevision;
 
         const monitor = monitorFor(screen);
         if (!monitor)
@@ -48,7 +117,7 @@ Singleton {
             workspace.id > 0 && workspace.monitor
             && workspace.monitor.name === monitorName);
         const occupiedIds = onMonitor
-            .filter(workspace => HyprlandAdapter.windowCountFor(workspace.id) > 0)
+            .filter(workspace => root.windowCountFor(workspace.id) > 0)
             .map(workspace => workspace.id)
             .sort((a, b) => a - b);
         const occupied = new Set(occupiedIds);
@@ -84,31 +153,37 @@ Singleton {
         HyprlandAdapter.dispatchWorkspace(String(id));
     }
 
-    // Every toplevel on the bar's active workspace is one dock entry.
-    // Entries are ordered by the compositor's spatial position (x, then y),
-    // never by launch order or by app group. Hidden windows have no meaningful
-    // position, so they follow visible windows ordered by focus history.
+    // Every toplevel on the workspace is one dock entry. Entries are ordered by
+    // the compositor's spatial position (x, then y), never by launch order or
+    // by app group. Hidden windows have no meaningful position, so they follow
+    // visible windows ordered by focus history.
     function runningWindowsFor(screen) {
-        root.workspaceRevision;
-
         const monitor = monitorFor(screen);
         if (!monitor || !monitor.activeWorkspace)
             return [];
+        return windowsForWorkspace(screen, monitor.activeWorkspace.id);
+    }
 
-        const workspaceId = monitor.activeWorkspace.id;
+    function windowsForWorkspace(screen, workspaceId) {
+        root.workspaceRevision;
+        root.optimisticRevision;
+
+        const monitor = monitorFor(screen);
+        if (!monitor || !workspaceId || workspaceId < 0)
+            return [];
+
         const toplevels = HyprlandAdapter.toplevels;
         const result = [];
 
         for (let i = 0; i < toplevels.length; i++) {
             const toplevel = toplevels[i];
-            if (!toplevel.workspace || toplevel.workspace.id !== workspaceId)
+            const address = root.normalizedAddressOf(toplevel);
+            if (address.length === 0)
+                continue;
+            if (root.effectiveWorkspaceFor(toplevel) !== workspaceId)
                 continue;
 
             const ipc = toplevel.lastIpcObject || {};
-            const address = HyprlandAdapter.normalizeAddress(
-                                toplevel.address || ipc.address || "");
-            if (address.length === 0)
-                continue;
 
             const ids = [];
             const wayland = toplevel.wayland;
@@ -138,6 +213,22 @@ Singleton {
         }
 
         result.sort(compareWindows);
+
+        const pendingOrder = root.pendingOrders[workspaceId];
+        if (pendingOrder && pendingOrder.expires > Date.now()
+                && pendingOrder.order.length > 0) {
+            const rank = {};
+            for (let i = 0; i < pendingOrder.order.length; i++)
+                rank[pendingOrder.order[i]] = i;
+            result.sort((a, b) => {
+                const ra = rank[a.address] !== undefined ? rank[a.address] : 100000;
+                const rb = rank[b.address] !== undefined ? rank[b.address] : 100000;
+                if (ra !== rb)
+                    return ra - rb;
+                return compareWindows(a, b);
+            });
+        }
+
         return result;
     }
 
@@ -172,5 +263,68 @@ Singleton {
 
     function activateWindow(address, appId) {
         HyprlandAdapter.activateWindow(address, appId);
+    }
+
+    function moveWindowToWorkspace(address, workspaceId) {
+        const source = HyprlandAdapter.normalizeAddress(address);
+        if (source.length > 0 && workspaceId > 0) {
+            root.pendingMoves[source] = {
+                ws: workspaceId,
+                expires: Date.now() + 1800
+            };
+            root.noteOptimisticState();
+        }
+        HyprlandAdapter.moveWindowToWorkspace(address, workspaceId);
+    }
+
+    // Moves a window to a new slot in the current spatial order. The order is
+    // read from the same window list the bar renders, so the drop index always
+    // means the same position the user saw under the pointer.
+    function reorderWindow(screen, address, insertion) {
+        const monitor = monitorFor(screen);
+        if (!monitor || !monitor.activeWorkspace)
+            return;
+
+        const workspaceId = monitor.activeWorkspace.id;
+        const list = windowsForWorkspace(screen, workspaceId);
+        const source = HyprlandAdapter.normalizeAddress(address);
+        let from = -1;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].address === source) {
+                from = i;
+                break;
+            }
+        }
+        if (from < 0)
+            return;
+
+        const remaining = list.length - 1;
+        const to = Math.max(0, Math.min(insertion, remaining));
+        if (to === from)
+            return;
+
+        const targets = [];
+        if (to > from) {
+            for (let i = from + 1; i <= to; i++)
+                targets.push(list[i].address);
+        } else {
+            for (let i = from - 1; i >= to; i--)
+                targets.push(list[i].address);
+        }
+        if (targets.length === 0)
+            return;
+
+        // Optimistic order for the drop frame. The address list is the full
+        // window list with the source moved to its insertion slot.
+        const order = list.map(window => window.address);
+        order.splice(from, 1);
+        order.splice(to, 0, source);
+        root.pendingOrders[workspaceId] = {
+            order: order,
+            expires: Date.now() + 1800
+        };
+        root.noteOptimisticState();
+
+        HyprlandAdapter.reorderWindow(source, targets);
     }
 }

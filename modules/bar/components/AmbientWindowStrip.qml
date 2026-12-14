@@ -17,9 +17,18 @@ Item {
     id: root
 
     property var windows: []
+    readonly property int windowCount: windows.length
     property string focusedAddress: ""
     property real maxWidth: 100000
     property bool activeContent: false
+    property bool dimmed: false
+    property string dragSourceAddress: ""
+    property bool reorderActive: false
+    property int reorderIndex: -1
+
+    signal windowDragStarted(string address, string appId, string iconSource, rect iconRect, point scenePosition)
+    signal windowDragMoved(point scenePosition)
+    signal windowDragFinished(point scenePosition)
 
     property real wheelAccum: 0
     property real wheelAngleAccum: 0
@@ -36,13 +45,18 @@ Item {
     })
     readonly property int step: Metrics.ambientWindowCell + Metrics.ambientWindowGap
     readonly property int activeIndex: {
-        if (focusedAddress.length === 0)
+        if (windows.length === 0)
             return -1;
-        for (let i = 0; i < windows.length; i++) {
-            if (windows[i].address === focusedAddress)
-                return i;
+        if (focusedAddress.length > 0) {
+            for (let i = 0; i < windows.length; i++) {
+                if (windows[i].address === focusedAddress)
+                    return i;
+            }
         }
-        return -1;
+        // The focused window can leave the workspace (or close) one tick before
+        // the compositor reports a new focus. Fall back to the first tile so
+        // the capsule keeps a stable active backing and scroll position.
+        return 0;
     }
     readonly property var peekLayout: AmbientLayout.peekLayout(windows.length,
                                                                activeIndex,
@@ -59,6 +73,53 @@ Item {
         && activeIndex >= peekLayout.first
         && activeIndex <= peekLayout.last
     readonly property bool contentFits: Math.abs(width - contentWidth) < 0.6
+
+    // Reorder state. While a window is dragged inside the capsule, the source
+    // tile is hidden, the remaining tiles shift to open a 22 px gap and the
+    // dashed tray marks the insertion point. Positions follow the same fixed
+    // step as the idle row, so the icons cannot overlap or drift.
+    readonly property int sourceIndex: {
+        if (dragSourceAddress.length === 0)
+            return -1;
+        for (let i = 0; i < windows.length; i++) {
+            if (windows[i].address === dragSourceAddress)
+                return i;
+        }
+        return -1;
+    }
+    readonly property int remainingCount: Math.max(0, windows.length
+                                                   - (sourceIndex >= 0 ? 1 : 0))
+    readonly property int insertion: reorderActive && sourceIndex >= 0
+        ? Math.max(0, Math.min(reorderIndex, remainingCount)) : -1
+    readonly property bool reorder: reorderActive && sourceIndex >= 0
+                                    && windows.length > 1
+    readonly property int tileCount: windowRepeater.count
+    readonly property int activeVisualIndex: {
+        if (activeIndex < 0)
+            return -1;
+        // The dragged window carries the focus highlight in the floating ghost;
+        // keeping the backing at the source would leave a large empty disc.
+        if (sourceIndex >= 0 && activeIndex === sourceIndex)
+            return -1;
+        if (!reorder)
+            return activeIndex;
+        const remaining = activeIndex > sourceIndex
+                          ? activeIndex - 1 : activeIndex;
+        return remaining < insertion ? remaining : remaining + 1;
+    }
+
+    function tileAt(index) {
+        return windowRepeater.itemAt(index);
+    }
+
+    function insertionAt(px) {
+        if (windows.length === 0)
+            return -1;
+        const contentX = px + scrollOffset - viewportInset;
+        const index = Math.round((contentX - Metrics.ambientWindowCell / 2)
+                                 / step);
+        return Math.max(0, Math.min(remainingCount, index));
+    }
 
     implicitWidth: contentWidth
     implicitHeight: Metrics.capsuleHeight
@@ -140,11 +201,15 @@ Item {
             const row = findRow(window.address);
 
             if (row === -1) {
+                const rect = window.iconRect || Qt.rect(0, 0, 0, 0);
                 windowModel.insert(i, {
                     address: window.address,
                     appId: window.appId,
                     iconSource: window.iconSource,
-                    iconRect: window.iconRect || Qt.rect(0, 0, 0, 0),
+                    iconX: rect.x,
+                    iconY: rect.y,
+                    iconW: rect.width,
+                    iconH: rect.height,
                     title: window.title
                 });
                 continue;
@@ -153,9 +218,13 @@ Item {
             if (row !== i)
                 windowModel.move(row, i, 1);
 
+            const rect = window.iconRect || Qt.rect(0, 0, 0, 0);
             windowModel.setProperty(i, "appId", window.appId);
             windowModel.setProperty(i, "iconSource", window.iconSource);
-            windowModel.setProperty(i, "iconRect", window.iconRect || Qt.rect(0, 0, 0, 0));
+            windowModel.setProperty(i, "iconX", rect.x);
+            windowModel.setProperty(i, "iconY", rect.y);
+            windowModel.setProperty(i, "iconW", rect.width);
+            windowModel.setProperty(i, "iconH", rect.height);
             windowModel.setProperty(i, "title", window.title);
         }
     }
@@ -248,7 +317,7 @@ Item {
         height: root.implicitHeight
         x: 0
         y: 0
-        opacity: root.contentReveal
+        opacity: root.contentReveal * (root.dimmed ? Theme.opacityWorkspaceSource : 1)
 
         // The active highlight is a capsule-layer overlay, so it can fill the
         // 26 px inner capsule and keep the same 10 px gap to the next dot as
@@ -259,7 +328,8 @@ Item {
             width: Metrics.ambientActiveBackingSize
             height: width
             radius: width / 2
-            x: root.viewportInset + root.activeIndex * root.step
+            readonly property int visualIndex: root.activeVisualIndex
+            x: root.viewportInset + visualIndex * root.step
                - root.scrollOffset
                - (width - Metrics.ambientWindowCell) / 2
             y: (Metrics.capsuleHeight - height) / 2
@@ -270,6 +340,7 @@ Item {
             // width to settle (contentReveal) so it cannot appear as a clipped
             // crescent.
             opacity: root.activeContent && root.activeVisible
+                     && root.activeVisualIndex >= 0
                      && (root.contentReveal > 0.99 || root.contentFits) ? 1 : 0
             visible: opacity > 0.01
             z: 0
@@ -317,7 +388,43 @@ Item {
                     }
                 }
 
+                Canvas {
+                    id: reorderSlot
+
+                    readonly property real slotSize: Metrics.ambientWindowCell
+                    x: root.insertion * root.step
+                    y: (Metrics.capsuleHeight - slotSize) / 2
+                    width: slotSize
+                    height: slotSize
+                    visible: root.reorder
+                    z: 0
+
+                    onVisibleChanged: requestPaint()
+                    onXChanged: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        if (!root.reorder)
+                            return;
+
+                        const stroke = Metrics.workspaceDropStroke;
+                        ctx.strokeStyle = Theme.primary;
+                        ctx.lineWidth = stroke;
+                        ctx.setLineDash([Metrics.workspaceDropDash,
+                                         Metrics.workspaceDropDash]);
+                        ctx.fillStyle = Theme.withAlpha(Theme.primary,
+                                                        Theme.opacityDropFill);
+                        ctx.beginPath();
+                        ctx.arc(width / 2, height / 2,
+                                width / 2 - stroke / 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                }
+
                 Repeater {
+                    id: windowRepeater
                     model: windowModel
 
                     delegate: Item {
@@ -327,19 +434,32 @@ Item {
                         required property string address
                         required property string appId
                         required property string iconSource
-                        required property rect iconRect
+                        required property real iconX
+                        required property real iconY
+                        required property real iconW
+                        required property real iconH
                         required property string title
+                        readonly property rect iconRect: Qt.rect(iconX, iconY, iconW, iconH)
 
                         width: Metrics.ambientWindowCell
                         height: Metrics.capsuleHeight
-                        x: index * root.step
-                        // A partially visible tile is still interactive inside
-                        // the clipped viewport.
-                        enabled: index * root.step + width > root.scrollOffset
-                                 && index * root.step < root.scrollOffset
-                                                          + root.innerWidth
 
-                        opacity: 0
+                        readonly property bool dragSource: root.dragSourceAddress === tile.address
+                        readonly property int remainingIndex: root.sourceIndex >= 0
+                            && index > root.sourceIndex ? index - 1 : index
+                        readonly property int visualIndex: !root.reorder ? index
+                            : (dragSource ? root.insertion
+                               : (remainingIndex < root.insertion
+                                  ? remainingIndex : remainingIndex + 1))
+                        x: visualIndex * root.step
+
+                        // A partially visible tile is still interactive inside
+                        // the clipped viewport. The dragged source itself is not
+                        // interactive and is represented by the floating ghost.
+                        enabled: !dragSource && x + width > root.scrollOffset
+                                 && x < root.scrollOffset + root.innerWidth
+
+                        opacity: dragSource ? 0 : 1
 
                         Behavior on x {
                             NumberAnimation {
@@ -355,7 +475,28 @@ Item {
                             }
                         }
 
-                        Component.onCompleted: opacity = 1
+                        DragHandler {
+                            // Never manipulate the tile directly: DragHandler's
+                            // default target is the parent item, which would
+                            // overwrite the x binding and leave the icon
+                            // displaced/crooked after the gesture.
+                            target: null
+                            acceptedButtons: Qt.LeftButton
+                            dragThreshold: 6
+                            cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            onActiveChanged: {
+                                if (active)
+                                    root.windowDragStarted(tile.address, tile.appId,
+                                                           tile.iconSource, tile.iconRect,
+                                                           centroid.scenePosition);
+                                else
+                                    root.windowDragFinished(centroid.scenePosition);
+                            }
+                            onActiveTranslationChanged: {
+                                if (active)
+                                    root.windowDragMoved(centroid.scenePosition);
+                            }
+                        }
 
                         IconButton {
                             anchors.centerIn: parent
@@ -367,6 +508,7 @@ Item {
                             iconSize: Metrics.ambientWindowIcon
                             backgroundRadius: width / 2
                             iconColor: Theme.iconDefault
+                            opacity: tile.dragSource ? Theme.opacityWorkspaceSource : 1
                             onClicked: root.windowActivated(tile.address,
                                                             tile.appId)
                         }

@@ -29,8 +29,18 @@ PanelWindow {
         right: Metrics.screenMargin
     }
 
+    readonly property bool workspaceDragging: centerGroup.ambient.workspaceDragActive
+    readonly property bool windowDragging: centerGroup.ambient.windowDragActive
+    readonly property bool dragActive: workspaceDragging || windowDragging
+    property alias centerGroup: centerGroup
+    property alias barContent: content
+    property alias ghostWindow: ghostWindow
+
+    // The bar surface stays 34 px for its whole lifetime. The drag ghost lives
+    // on a small click-through overlay (DragGhostWindow) so moving it never
+    // forces a full-screen layer buffer redraw or blur on every frame.
     implicitHeight: Metrics.islandHeight + Metrics.panelBottomGap
-    exclusiveZone: Metrics.screenMargin + implicitHeight
+    exclusiveZone: Metrics.screenMargin + Metrics.islandHeight + Metrics.panelBottomGap
     color: "transparent"
 
     WlrLayershell.namespace: "forma-bar"
@@ -43,7 +53,10 @@ PanelWindow {
     readonly property bool tiny: innerWidth < Metrics.tinyBarWidth
     Item {
         id: content
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Metrics.islandHeight + Metrics.panelBottomGap
 
         Row {
             id: leftSection
@@ -102,5 +115,19 @@ PanelWindow {
             screen: bar.screen
             barWindow: bar
         }
+    }
+
+    DragGhostWindow {
+        id: ghostWindow
+
+        screenTarget: bar.screen
+        targetPoint: bar.workspaceDragging
+                     ? centerGroup.ambient.workspaceDragPoint
+                     : centerGroup.ambient.windowDragPoint
+        workspaceDragging: bar.workspaceDragging
+        windowDragging: bar.windowDragging
+        workspaceApps: centerGroup.ambient.workspaceDragApps
+        windowIconSource: centerGroup.ambient.windowDragIconSource
+        windowIconRect: centerGroup.ambient.windowDragIconRect
     }
 }

@@ -46,11 +46,68 @@ Singleton {
     }
 
     // Hyprland warps the pointer to the centre of the focused window by
-    // default. Toggle cursor:no_warps for the exact duration of the dispatcher
-    // and restore the user's previous value afterwards. Unlike a save/restore
-    // of the cursor position this also prevents delayed warps from the scrolling
-    // layout animation.
+    // default. Lua dispatches set cursor:no_warps and run in the same eval, so
+    // the action takes effect immediately. The previous value is restored by a
+    // short timer after the last action, which absorbs delayed scrolling warps
+    // without blocking the next click.
+    property string savedNoWarps: "false"
+
+    Process {
+        id: noWarpsInitial
+        command: ["hyprctl", "getoption", "cursor:no_warps"]
+        running: true
+        stdout: StdioCollector {
+            id: noWarpsInitialOut
+            waitForEnd: true
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0)
+                return;
+            const match = String(noWarpsInitialOut.text).match(/bool:\s*(true|false)/);
+            if (match)
+                root.savedNoWarps = match[1];
+        }
+    }
+
+    property double noWarpsDeadline: 0
+
+    function protectCursor(duration) {
+        const until = Date.now() + duration;
+        if (until > root.noWarpsDeadline)
+            root.noWarpsDeadline = until;
+        noWarpsRestore.interval = Math.max(1,
+            Math.round(root.noWarpsDeadline - Date.now()));
+        noWarpsRestore.restart();
+    }
+
+    Timer {
+        id: noWarpsRestore
+        repeat: false
+        onTriggered: {
+            root.noWarpsDeadline = 0;
+            if (Hyprland.usingLua) {
+                Quickshell.execDetached(["hyprctl", "eval",
+                    "hl.config({ cursor = { no_warps = "
+                    + root.savedNoWarps + " } })"]);
+            } else {
+                Quickshell.execDetached(["hyprctl", "keyword", "cursor:no_warps",
+                                         root.savedNoWarps]);
+            }
+        }
+    }
+
     function runFocusDispatch(dispatchArg) {
+        if (!dispatchArg || dispatchArg.length === 0)
+            return;
+
+        if (Hyprland.usingLua) {
+            const code = "hl.config({ cursor = { no_warps = true } }); "
+                       + "hl.dispatch(" + dispatchArg + ")";
+            Quickshell.execDetached(["hyprctl", "eval", code]);
+            root.protectCursor(250);
+            return;
+        }
+
         if (focusProcess.running) {
             root.pendingFocusDispatch = dispatchArg;
             return;
@@ -61,11 +118,17 @@ Singleton {
     function executeFocusDispatch(dispatchArg) {
         root.pendingFocusDispatch = "";
         const script = "prev=$(hyprctl getoption cursor:no_warps | awk '/^bool/ {print $2}'); "
-                     + "hyprctl eval 'hl.config({ cursor = { no_warps = true } })' >/dev/null; "
-                     + "sleep 0.15; "
+                     + "hyprctl keyword cursor:no_warps true >/dev/null; "
                      + "hyprctl dispatch \"$1\" >/dev/null; "
-                     + "hyprctl eval \"hl.config({ cursor = { no_warps = ${prev:-false} } })\" >/dev/null";
+                     + "sleep 0.15; "
+                     + "hyprctl keyword cursor:no_warps ${prev:-false} >/dev/null";
         focusProcess.exec(["sh", "-c", script, "sh", dispatchArg]);
+    }
+
+    function dispatchImmediate(dispatchArg) {
+        if (!dispatchArg || dispatchArg.length === 0)
+            return;
+        Quickshell.execDetached(["hyprctl", "dispatch", dispatchArg]);
     }
 
     Connections {
@@ -162,6 +225,10 @@ Singleton {
                 const next = root.pendingFocusDispatch;
                 root.pendingFocusDispatch = "";
                 root.executeFocusDispatch(next);
+            } else if (root.pendingProcessCommand.length > 0) {
+                const command = root.pendingProcessCommand;
+                root.pendingProcessCommand = [];
+                focusProcess.exec(command);
             }
         }
     }
@@ -171,7 +238,7 @@ Singleton {
     // refreshes and keep a slow fallback so dock order follows the compositor.
     Timer {
         id: toplevelRefresh
-        interval: 80
+        interval: 50
         repeat: false
         onTriggered: Hyprland.refreshToplevels()
     }
@@ -232,6 +299,86 @@ Singleton {
                 root.runFocusDispatch("focuswindow class:" + appId);
             }
         }
+    }
+
+    function moveWindowToWorkspace(address, workspaceId) {
+        const normalized = root.normalizeAddress(address);
+        if (normalized.length === 0 || !workspaceId || workspaceId < 1)
+            return;
+
+        // Moving a specific window does not need focus. Dispatched directly:
+        // no focus warp protection, no serialized focus queue, no pre-dispatch
+        // sleep. follow = false is the Lua equivalent of
+        // movetoworkspacesilent, so the bar keeps the current workspace.
+        if (Hyprland.usingLua) {
+            root.dispatchImmediate("hl.dsp.window.move({ workspace = \""
+                                   + workspaceId + "\", window = \"address:0x"
+                                   + normalized + "\", follow = false })");
+        } else {
+            root.dispatchImmediate("movetoworkspacesilent " + workspaceId
+                                   + ",address:0x" + normalized);
+        }
+    }
+
+    // Reorders one window inside its workspace by bubbling it through the
+    // neighbours with the native swap dispatcher. On Hyprland 0.57 the swap
+    // dispatcher accepts explicit source and target windows, so all swaps run
+    // in one eval without touching focus, the cursor or the scrolling viewport.
+    property var pendingProcessCommand: []
+
+    function runProcessCommand(command) {
+        if (!command || command.length === 0)
+            return;
+        if (focusProcess.running) {
+            root.pendingProcessCommand = command;
+            return;
+        }
+        focusProcess.exec(command);
+    }
+
+    function reorderWindow(address, targetAddresses) {
+        const source = root.normalizeAddress(address);
+        if (source.length === 0 || !targetAddresses || targetAddresses.length === 0)
+            return;
+
+        if (Hyprland.usingLua) {
+            const calls = [];
+            for (let i = 0; i < targetAddresses.length; i++) {
+                const target = root.normalizeAddress(targetAddresses[i]);
+                if (target.length === 0)
+                    continue;
+                calls.push("hl.dispatch(hl.dsp.window.swap({ window = \"address:0x"
+                           + source + "\", target = \"address:0x"
+                           + target + "\" }))");
+            }
+            if (calls.length === 0)
+                return;
+            // Swapping windows re-lays out the workspace and Hyprland may warp
+            // the pointer to the focused window while the layout animates.
+            // Keep the warp guard active until the animation has settled; the
+            // focused window itself is never changed.
+            const code = "hl.config({ cursor = { no_warps = true } }); "
+                       + calls.join("; ");
+            Quickshell.execDetached(["hyprctl", "eval", code]);
+            root.protectCursor(900);
+            return;
+        }
+
+        const dispatchers = ["focuswindow address:0x" + source];
+        for (let i = 0; i < targetAddresses.length; i++) {
+            const target = root.normalizeAddress(targetAddresses[i]);
+            if (target.length > 0)
+                dispatchers.push("swapwindow address:0x" + target);
+        }
+        const previous = root.activeWindowAddress;
+        if (previous.length > 0 && previous !== source)
+            dispatchers.push("focuswindow address:0x" + previous);
+        const script = "prev=$(hyprctl getoption cursor:no_warps | awk '/^bool/ {print $2}'); "
+                     + "hyprctl keyword cursor:no_warps true >/dev/null; "
+                     + "for d in \"$@\"; do hyprctl dispatch \"$d\" >/dev/null; done; "
+                     + "sleep 0.15; "
+                     + "hyprctl keyword cursor:no_warps ${prev:-false} >/dev/null";
+        root.runProcessCommand(["sh", "-c", script, "sh"].concat(dispatchers));
     }
 
     function windowCountFor(workspaceId) {

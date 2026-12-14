@@ -37,10 +37,17 @@ Singleton {
     }
 
     function runningWindowsFor(screen) {
+        const monitor = CompositorService.monitorFor(screen);
+        if (!monitor || !monitor.activeWorkspace)
+            return [];
+        return windowsForWorkspace(screen, monitor.activeWorkspace.id);
+    }
+
+    function windowsForWorkspace(screen, workspaceId) {
         // Re-evaluate when the icon index completes.
         IconResolver.ready;
 
-        const windows = CompositorService.runningWindowsFor(screen);
+        const windows = CompositorService.windowsForWorkspace(screen, workspaceId);
         const result = [];
 
         for (let i = 0; i < windows.length; i++) {
@@ -65,6 +72,14 @@ Singleton {
 
     function activateWindow(address, appId) {
         CompositorService.activateWindow(address, appId);
+    }
+
+    function moveWindowToWorkspace(address, workspaceId) {
+        CompositorService.moveWindowToWorkspace(address, workspaceId);
+    }
+
+    function reorderWindow(screen, address, insertion) {
+        CompositorService.reorderWindow(screen, address, insertion);
     }
 
     function launchSearch() {

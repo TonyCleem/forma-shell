@@ -1,0 +1,1491 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forma Shell — direction preview</title>
+<style>
+  /* ---------- design tokens (mirror theme/*.qml) ---------- */
+  :root{
+    --bg:#0E1213;
+    --surface:rgba(25,32,33,.72);
+    --surface-strong:rgba(22,29,30,.86);
+    --island:rgba(27,35,36,.66);
+    --hover:rgba(255,255,255,.12);
+    --pressed:rgba(255,255,255,.18);
+    --fg:#E9EFEC;
+    --muted:#94A19C;
+    --primary:#A9D6BE;
+    --on-primary:#0E1A14;
+    --secondary:#E7C08D;
+    --accent:#9FC9D6;
+    --outline:rgba(255,255,255,.10);
+    --sep:rgba(255,255,255,.08);
+    --shadow:0 2px 14px rgba(0,0,0,.30);
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:#080D0E;
+    color:var(--fg);
+    font-family:"Open Sans","Noto Sans",system-ui,sans-serif;
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  :focus-visible{outline:2px solid rgba(169,214,190,.55);outline-offset:2px}
+  .i{
+    width:15px;height:15px;display:block;flex:none;
+    fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;
+  }
+  .tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+  /* ---------- preview chrome (not part of the shell) ---------- */
+  .chrome{
+    flex:none;height:44px;display:flex;align-items:center;gap:16px;
+    padding:0 16px;border-bottom:1px solid rgba(255,255,255,.06);
+    background:#0A1011;position:relative;z-index:5;
+  }
+  .chrome-title{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+  .chrome-title b{font-size:10px;letter-spacing:.18em;font-weight:600;color:#C9D4CF}
+  .chrome-title span{font-size:10.5px;color:#68736F}
+  .chrome-actions{display:flex;gap:6px;margin-left:auto}
+  .chrome-note{font-size:10.5px;color:#586360;white-space:nowrap;max-width:260px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .chips{display:flex;gap:6px}
+  .chip{
+    height:26px;padding:0 12px;border-radius:13px;
+    border:1px solid rgba(255,255,255,.10);color:#A9B4AF;
+    font-size:11px;font-weight:500;white-space:nowrap;
+    transition:background .12s,color .12s,border-color .12s;
+  }
+  .chip:hover{background:rgba(255,255,255,.06);color:#DDE5E1}
+  .chip[aria-pressed="true"]{
+    background:rgba(169,214,190,.14);border-color:rgba(169,214,190,.38);color:var(--primary);
+  }
+  .chip kbd{font:inherit;font-size:9.5px;opacity:.55;margin-right:5px}
+
+  /* ---------- scaled 1280x720 screen ---------- */
+  .stage{flex:1;position:relative;display:grid;place-items:center;padding:16px;min-height:0}
+  .frame{
+    position:relative;overflow:hidden;border-radius:12px;
+    box-shadow:0 24px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06);
+  }
+  .screen{
+    width:1280px;height:720px;transform-origin:top left;
+    position:relative;overflow:hidden;isolation:isolate;
+    cursor:default;user-select:none;
+  }
+
+  /* ---------- wallpaper ---------- */
+  .wallpaper{position:absolute;inset:0;z-index:0;overflow:hidden;background:
+    radial-gradient(80% 70% at 18% 6%, rgba(169,214,190,.075), transparent 60%),
+    radial-gradient(70% 60% at 82% 86%, rgba(159,201,214,.07), transparent 65%),
+    radial-gradient(45% 45% at 72% 8%, rgba(231,192,141,.04), transparent 70%),
+    linear-gradient(160deg,#071D21 0%,#061B23 40%,#051217 78%,#040D10 100%);}
+  .wallpaper svg.topo{position:absolute;inset:0;width:100%;height:100%}
+  .wallpaper::after{
+    content:"";position:absolute;inset:0;
+    background:
+      linear-gradient(180deg, rgba(3,9,10,.42), transparent 170px),
+      radial-gradient(120% 100% at 50% 45%, transparent 45%, rgba(2,7,8,.52) 100%);
+  }
+
+  /* ---------- bar ---------- */
+  .bar{
+    position:absolute;top:6px;left:6px;right:6px;height:32px;z-index:40;
+    display:flex;align-items:center;
+  }
+  .cluster{display:flex;align-items:center;gap:6px}
+  .bar-left{position:absolute;left:0}
+  .bar-right{position:absolute;right:0}
+  .bar-center{position:absolute;left:50%;transform:translateX(-50%)}
+  .island{
+    height:32px;display:flex;align-items:center;position:relative;flex:none;
+    background:var(--island);border:1px solid var(--outline);border-radius:16px;
+    box-shadow:var(--shadow);
+    backdrop-filter:blur(18px) saturate(140%);
+    -webkit-backdrop-filter:blur(18px) saturate(140%);
+  }
+  .island.btn{cursor:pointer;transition:background .12s}
+  .island.btn:hover{background:rgba(40,50,51,.74)}
+  .island.btn:active{background:rgba(48,58,59,.78)}
+
+  /* tooltip */
+  [data-tip]::after{
+    content:attr(data-tip);
+    position:absolute;top:calc(100% + 6px);left:50%;
+    transform:translateX(-50%) translateY(-2px);
+    height:24px;line-height:22px;padding:0 7px;white-space:nowrap;
+    background:rgba(25,32,33,.94);border:1px solid var(--outline);
+    border-radius:7px;font-size:11px;color:var(--fg);
+    opacity:0;pointer-events:none;z-index:60;
+    transition:opacity .12s .05s,transform .12s .05s;
+    box-shadow:0 4px 12px rgba(0,0,0,.35);
+  }
+  [data-tip]:hover::after,[data-tip]:focus-visible::after{
+    opacity:1;transform:translateX(-50%) translateY(0);
+  }
+
+  /* time / weather */
+  .clock{padding:0 12px;gap:9px}
+  .time{font-size:16px;font-weight:600;letter-spacing:.15px}
+  .date{font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.1px}
+  .weather{display:flex;align-items:center;gap:5px;color:var(--fg)}
+  .weather .i{width:14px;height:14px;stroke-width:1.7}
+  .weather span{font-size:11px;font-weight:600}
+
+  /* telemetry */
+  .telemetry{padding:0 6px;gap:5px}
+  .gauge{width:28px;height:28px;position:relative;display:grid;place-items:center}
+  .gauge svg{width:28px;height:28px;transform:rotate(-90deg);overflow:visible}
+  .gauge .track{stroke:rgba(255,255,255,.10);stroke-width:2.2;fill:none}
+  .gauge .arc{stroke-width:2.2;fill:none;stroke-linecap:round}
+  .gauge .glyph{position:absolute;width:12px;height:12px;stroke-width:2;color:var(--muted)}
+  .gauge.cpu .arc{stroke:var(--primary)}
+  .gauge.ram .arc{stroke:var(--accent)}
+  .gauge.tmp .arc{stroke:var(--secondary)}
+
+  /* ambient */
+  .ambient{padding:0 10px;gap:10px;overflow:visible}
+  .dot{
+    position:relative;width:8px;height:8px;border-radius:50%;background:var(--fg);
+    opacity:.30;flex:none;cursor:default;transition:opacity .14s;
+  }
+  .dot.occupied{opacity:.30}
+  .dot.dot-empty{opacity:.10}
+  .dot:hover{opacity:.9}
+  .dot.ws-target{opacity:1}
+  .dot.ws-source{opacity:.35}
+  .dot.ws-target::after{
+    content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;
+    transform:translate(-50%,-50%);border-radius:50%;
+    border:1.5px dashed var(--primary);background:rgba(169,214,190,.08);
+    pointer-events:none;
+  }
+  .rail{
+    position:relative;height:26px;width:107px;flex:none;
+    border-radius:13px;background:rgba(255,255,255,.10);
+    transition:width .18s cubic-bezier(.2,.7,.3,1), opacity .14s;
+  }
+  .rail.ws-source{opacity:.35}
+  .rail.ws-target::after{
+    content:"";position:absolute;inset:0;border-radius:13px;
+    border:1.5px dashed var(--primary);background:rgba(169,214,190,.06);
+    pointer-events:none;z-index:0;
+  }
+  .wsdragghost{
+    position:absolute;height:26px;border-radius:13px;z-index:55;
+    background:rgba(255,255,255,.10);
+    border:1px solid rgba(255,255,255,.09);
+    box-shadow:0 6px 16px rgba(0,0,0,.30);
+    transform:translate(-50%,-50%);opacity:0;pointer-events:none;
+    transition:opacity .08s;
+  }
+  .wsdragghost.visible{opacity:.7}
+  .wsdrag-app{
+    position:absolute;top:2px;width:22px;height:22px;
+    display:grid;place-items:center;color:var(--fg);
+  }
+  .wsdrag-app .i{width:18px;height:18px}
+  .wsdrag-empty{
+    position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;
+    transform:translate(-50%,-50%);background:rgba(233,239,236,.22);
+  }
+  .winslot{
+    position:absolute;top:2px;left:2px;width:22px;height:22px;z-index:0;
+    color:var(--primary);pointer-events:none;
+    transition:left .18s cubic-bezier(.2,.7,.3,1), opacity .12s;
+  }
+  .winslot svg{display:block;width:22px;height:22px;overflow:visible}
+  .rail.drag-outside .winslot{opacity:.45}
+  .win{
+    position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;
+    display:grid;place-items:center;color:var(--fg);z-index:1;
+    cursor:grab;touch-action:none;
+    transition:left .18s cubic-bezier(.2,.7,.3,1), background .12s;
+  }
+  .win:hover{background:rgba(255,255,255,.10)}
+  .win:active{cursor:grabbing}
+  .win:focus-visible{outline:2px solid rgba(169,214,190,.6);outline-offset:2px}
+  .win .i{width:18px;height:18px;stroke-width:1.7}
+  .win.active::before{
+    content:"";position:absolute;width:26px;height:26px;border-radius:50%;
+    background:var(--pressed);z-index:0;
+  }
+  .win .i{position:relative;z-index:1}
+  .win.active .i{color:#fff}
+  .rail.booting .win, .rail.booting .winslot{transition:none}
+  .screen.dragging .win{cursor:grabbing}
+  .screen.dragging .win:hover{background:transparent}
+  .screen.dragging [data-tip]::after{opacity:0!important}
+  .windragghost{
+    position:absolute;width:26px;height:26px;border-radius:50%;z-index:55;
+    display:grid;place-items:center;color:var(--fg);
+    background:var(--pressed);border:1px solid rgba(255,255,255,.10);
+    box-shadow:0 6px 16px rgba(0,0,0,.35);
+    transform:translate(-50%,-50%);opacity:0;pointer-events:none;
+    transition:opacity .08s;
+  }
+  .windragghost.visible{opacity:.7}
+  .windragghost .i{width:18px;height:18px;stroke-width:1.7}
+  body.dragging{cursor:grabbing;user-select:none}
+  .sr-only{
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+    overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+
+  /* search */
+  .search{width:32px;justify-content:center;color:var(--fg)}
+  .search .i{width:15px;height:15px}
+
+  /* media */
+  .media{width:168px;padding:0 6px 0 3px;gap:8px}
+  .cover{
+    width:26px;height:26px;border-radius:7px;flex:none;display:grid;place-items:center;color:#0B1A17;
+    background:linear-gradient(140deg,#A9D6BE 0%,#7FBFA5 52%,#5E9E92 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);
+  }
+  .cover .i{width:13px;height:13px;stroke-width:1.9}
+  .media-meta{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:1px}
+  .media-title{font-size:12px;font-weight:600;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .media-sub{font-size:9.5px;font-weight:500;line-height:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .media-controls{display:flex;align-items:center;gap:2px;color:var(--fg);margin-left:auto}
+  .mbtn{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;color:var(--muted);transition:color .12s,background .12s}
+  .mbtn:hover{color:var(--fg);background:var(--hover)}
+  .mbtn .i{width:11px;height:11px;stroke-width:2}
+  .mbtn.play{color:var(--fg)}
+  .mbtn.play .i{width:12px;height:12px}
+
+  /* system */
+  .system{padding:0 7px;gap:7px}
+  .sicon{width:16px;height:16px;display:grid;place-items:center;color:var(--fg);opacity:.92}
+  .sicon .i{width:15px;height:15px;stroke-width:1.7}
+  .battery{
+    width:38px;height:16px;border-radius:5px;border:1px solid rgba(255,255,255,.34);
+    display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 5px;
+  }
+  .battery b{font-size:9px;font-weight:600;line-height:1;letter-spacing:.1px}
+  .battery i{width:3px;height:8px;border-radius:1.5px;background:var(--primary);opacity:.95;display:block}
+  .iconbtn{width:32px;justify-content:center;color:var(--fg)}
+  .iconbtn .i{width:15px;height:15px}
+
+  /* ---------- overlays ---------- */
+  .scrim{
+    position:absolute;inset:0;z-index:10;background:rgba(4,10,11,.32);
+    opacity:0;pointer-events:none;transition:opacity .18s ease;
+  }
+  [data-scene="launcher"] .scrim,[data-scene="control"] .scrim{opacity:1;pointer-events:auto}
+
+  .panel{
+    position:absolute;z-index:30;border-radius:20px;
+    background:rgba(19,26,27,.80);
+    border:1px solid var(--outline);
+    box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+    backdrop-filter:blur(26px) saturate(150%);
+    -webkit-backdrop-filter:blur(26px) saturate(150%);
+    opacity:0;visibility:hidden;
+    transform:translateY(-6px) scale(.99);
+    transition:opacity .18s ease,transform .18s ease,visibility .18s;
+  }
+  [data-scene="launcher"] .launcher,
+  [data-scene="control"] .control{
+    opacity:1;visibility:visible;transform:none;
+  }
+
+  /* launcher */
+  .launcher{left:50%;margin-left:-310px;top:72px;width:620px;padding:0 0 0}
+  .searchrow{
+    display:flex;align-items:center;gap:12px;height:52px;padding:0 16px;
+    border-radius:20px 20px 0 0;transition:box-shadow .12s;
+  }
+  .searchrow:focus-within{box-shadow:inset 0 0 0 1px rgba(169,214,190,.34)}
+  .searchrow .i{width:16px;height:16px;color:var(--muted)}
+  .searchrow input{
+    flex:1;background:none;border:0;outline:none;color:var(--fg);
+    font:500 14px/1 "Open Sans",system-ui,sans-serif;letter-spacing:.1px;min-width:0;
+  }
+  .searchrow input::placeholder{color:var(--muted);font-weight:400;opacity:.85}
+  .kbd{
+    height:18px;min-width:18px;padding:0 5px;display:inline-grid;place-items:center;
+    border-radius:5px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.05);color:var(--muted);
+    font-size:9.5px;font-weight:600;letter-spacing:.02em;
+  }
+  .divider{height:1px;background:var(--sep)}
+  .results{max-height:290px;overflow-y:auto;padding:6px 8px 8px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+  .results::-webkit-scrollbar{width:6px}
+  .results::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}
+  .section-label{
+    padding:6px 10px 4px;font-size:9.5px;font-weight:600;letter-spacing:.13em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .row{
+    display:flex;align-items:center;gap:12px;height:44px;padding:0 10px;
+    border-radius:10px;text-align:left;width:100%;transition:background .1s;
+  }
+  .row:hover{background:rgba(255,255,255,.05)}
+  .row.sel{background:rgba(255,255,255,.085)}
+  .row.press{background:rgba(169,214,190,.18)}
+  .row .tile{
+    width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;
+    background:rgba(255,255,255,.07);color:var(--fg);
+  }
+  .row .tile .i{width:16px;height:16px;stroke-width:1.7}
+  .row.sel .tile{background:rgba(255,255,255,.10)}
+  .row .txt{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+  .row .name{font-size:13px;font-weight:500;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .desc{font-size:10.5px; font-weight:400;color:var(--muted);line-height:13px}
+  mark{background:none;color:var(--primary);font-weight:600}
+  .row .enter{opacity:0;color:var(--primary);transition:opacity .1s}
+  .row.sel .enter{opacity:1}
+  .row .enter .i{width:14px;height:14px;stroke-width:1.8}
+  .empty{padding:26px 12px 30px;text-align:center;color:var(--muted);font-size:12px}
+  .empty b{color:var(--fg);font-weight:600}
+  .empty span{display:block;margin-top:4px;font-size:10.5px;color:#6F7A76}
+  .launcher-foot{
+    height:34px;display:flex;align-items:center;gap:14px;padding:0 14px;
+    border-top:1px solid var(--sep);font-size:10.5px;color:var(--muted);
+  }
+  .launcher-foot .hint{display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .launcher-foot .count{margin-left:auto;white-space:nowrap;color:#6F7A76}
+
+  /* control center */
+  .control{right:6px;top:44px;width:372px;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .cc-head{display:flex;align-items:center;height:26px;margin:-2px 0 -2px 2px}
+  .cc-head h2{font-size:12px;font-weight:600;letter-spacing:.2px;margin:0}
+  .cc-head .iconbtn{margin-left:auto;width:26px;height:26px;border-radius:8px;color:var(--muted)}
+  .cc-head .iconbtn:hover{color:var(--fg);background:var(--hover)}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cc-tile{
+    height:66px;border-radius:12px;padding:9px 10px;text-align:left;
+    display:flex;flex-direction:column;gap:2px;position:relative;
+    background:rgba(255,255,255,.055);border:1px solid transparent;
+    transition:background .12s,border-color .12s;
+  }
+  .cc-tile:hover{background:rgba(255,255,255,.085)}
+  .cc-tile .i{width:16px;height:16px;margin-bottom:3px;color:var(--muted);stroke-width:1.8}
+  .cc-tile .label{font-size:10.5px;font-weight:600;line-height:13px}
+  .cc-tile .sub{font-size:9px;font-weight:400;line-height:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cc-tile.on{background:rgba(255,255,255,.14);border-color:rgba(169,214,190,.30)}
+  .cc-tile.on .i{color:var(--primary)}
+  .cc-tile.on .sub{color:#A9B6B0}
+
+  .sliders{display:flex;flex-direction:column;gap:10px;padding:2px 2px 0}
+  .srow{display:flex;align-items:center;gap:10px}
+  .srow .i{width:15px;height:15px;color:var(--muted);stroke-width:1.7}
+  .srow output{width:32px;text-align:right;font-size:10px;font-weight:600;color:var(--fg)}
+
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;height:16px;background:none;margin:0;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px;border-radius:2px;
+    background:linear-gradient(to right,var(--fill) 0 var(--p),rgba(255,255,255,.10) var(--p) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:12px;height:12px;border-radius:50%;
+    background:#F2F7F4;margin-top:-4px;border:0;box-shadow:0 1px 4px rgba(0,0,0,.45);
+  }
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.10)}
+  input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--fill)}
+  input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#F2F7F4;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+  input[type=range]:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(169,214,190,.45);border-radius:8px}
+
+  .player{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:rgba(255,255,255,.055)}
+  .player .cover{width:40px;height:40px;border-radius:9px}
+  .player .cover .i{width:18px;height:18px}
+  .player .txt{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+  .player .name{font-size:11.5px;font-weight:600;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .player .sub{font-size:10px;color:var(--muted);line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .player .controls{display:flex;align-items:center;gap:4px;margin-left:auto}
+  .player .pbtn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--muted);transition:color .12s,background .12s}
+  .player .pbtn:hover{color:var(--fg);background:var(--hover)}
+  .player .pbtn .i{width:12px;height:12px;stroke-width:2}
+  .player .pbtn.main{width:30px;height:30px;background:var(--primary);color:var(--on-primary)}
+  .player .pbtn.main:hover{background:#BCE3CF}
+  .player .pbtn.main .i{width:14px;height:14px;margin-left:1px}
+
+  .cc-foot{display:flex;align-items:center;gap:8px;height:26px;margin-top:2px}
+  .cc-foot .i{width:15px;height:15px;color:var(--muted)}
+  .cc-foot b{font-size:10.5px;font-weight:600}
+  .cc-foot span{font-size:10px;color:var(--muted)}
+  .cc-foot .power{margin-left:auto;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+  .cc-foot .power:hover{color:var(--fg);background:var(--hover)}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition-duration:0s!important;animation-duration:0s!important}
+  }
+  @media (max-width:1120px){.chrome-note{display:none}}
+  @media (max-width:900px){
+    .chrome-title span{display:none}
+    .chip{padding:0 10px}
+    .chip kbd{display:none}
+  }
+  @media (max-width:640px){
+    .chrome{gap:10px;padding:0 10px}
+    .chrome-title b{font-size:9px;letter-spacing:.12em}
+    .chip{font-size:10px;padding:0 8px;height:24px}
+  }
+</style>
+</head>
+<body data-scene="desktop">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="6.4"/><path d="M15.4 15.4 20.5 20.5"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.8 8.6a14.5 14.5 0 0 1 18.4 0"/><path d="M5.8 12a10.5 10.5 0 0 1 12.4 0"/><path d="M8.8 15.4a6 6 0 0 1 6.4 0"/><circle cx="12" cy="18.8" r="1.15" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bt" viewBox="0 0 24 24"><path d="M12 4v16l4.4-4-8.8-8 8.8-4-4.4-4"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.4h3.4L12 5.8v12.4l-4.6-3.6H4z"/><path d="M15.4 9.3a4 4 0 0 1 0 5.4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3.2v1.9M12 18.9v1.9M3.2 12h1.9M18.9 12h1.9M5.8 5.8l1.3 1.3M16.9 16.9l1.3 1.3M18.2 5.8l-1.3 1.3M7.1 16.9l-1.3 1.3"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3.4a5 5 0 0 0-5 5v4l-1.6 3.4h13.2L17 12.4v-4a5 5 0 0 0-5-5z"/><path d="M9.9 16.3a2.2 2.2 0 0 0 4.2 0"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8.5h4.1M11.9 8.5H20M4 15.5h8.1M15.9 15.5H20"/><circle cx="10" cy="8.5" r="1.9" fill="currentColor" stroke="none"/><circle cx="14" cy="15.5" r="1.9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.4v7.4"/><path d="M7.4 6.2a7.1 7.1 0 1 0 9.2 0"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9.2 17.8V6.4l8.6-1.9v11.4"/><circle cx="6.9" cy="17.9" r="2.3"/><circle cx="15.5" cy="16" r="2.3"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.6 6.2v11.6L18.4 12z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7.6" y="6.2" width="3" height="11.6" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.4" y="6.2" width="3" height="11.6" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18.4 6.4v11.2L9.4 12z" fill="currentColor" stroke="none"/><path d="M6.4 6.6v10.8" stroke-width="2"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M5.6 6.4v11.2L14.6 12z" fill="currentColor" stroke="none"/><path d="M17.6 6.6v10.8" stroke-width="2"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5.2 7.6 4.6 4.4-4.6 4.4"/><path d="M12.4 16.6h6.4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 7.6a2 2 0 0 1 2-2h3.3L11.2 7.5H18a2 2 0 0 1 2 2v6.9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M4.4 12h15.2"/><path d="M12 4.4c2.3 2.3 2.3 12.9 0 15.2M12 4.4c-2.3 2.3-2.3 12.9 0 15.2"/></symbol>
+    <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M6.6 4.2h10.9a1.5 1.5 0 0 1 1.5 1.5v12.6a1.5 1.5 0 0 1-1.5 1.5H6.6a1.6 1.6 0 0 1-1.6-1.6V5.8a1.6 1.6 0 0 1 1.6-1.6z"/><path d="M8.6 8.2h6M8.6 11.6h6M8.6 15h3.6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.4a7.2 7.2 0 0 1-10.6 6.4L5 19l1.4-4.3A7.2 7.2 0 1 1 20 11.4z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.6c.7 4.6 1.8 5.7 6.4 6.4-4.6.7-5.7 1.8-6.4 6.4-.7-4.6-1.8-5.7-6.4-6.4 4.6-.7 5.7-1.8 6.4-6.4z" fill="currentColor" stroke="none"/><path d="M17.6 15.2c.35 2.1.8 2.55 2.9 2.9-2.1.35-2.55.8-2.9 2.9-.35-2.1-.8-2.55-2.9-2.9 2.1-.35 2.55-.8 2.9-2.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="5.4" width="16" height="13.2" rx="2"/><circle cx="9" cy="10.4" r="1.4"/><path d="m5 17.6 4.6-4.6 3 3L16.2 12l3.4 4"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5.4" y="4.4" width="13.2" height="15.2" rx="2"/><path d="M8.6 8.4h6.8"/><path d="M9 12.4h.01M12 12.4h.01M15 12.4h.01M9 15.9h.01M12 15.9h.01M15 15.9h.01"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 4.2a7.8 7.8 0 1 0 0 15.6c1.5 0 2-1 1.5-2-.6-1.1.3-2.1 1.5-2.1h1.4a2.9 2.9 0 0 0 2.9-2.9c0-4.7-3.3-8.6-7.3-8.6z"/><circle cx="8.2" cy="11.2" r="1.1"/><circle cx="10.4" cy="8" r="1.1"/><circle cx="14.4" cy="8.2" r="1.1"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.7A1.6 1.6 0 0 1 5.6 7.1h2.1l1.2-1.9h6.2l1.2 1.9h2.1A1.6 1.6 0 0 1 20 8.7v7.7a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 16.4z"/><circle cx="12" cy="12.4" r="3"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.4A8.1 8.1 0 0 1 9.6 4 8.2 8.2 0 1 0 20 14.4z"/></symbol>
+    <symbol id="i-sunset" viewBox="0 0 24 24"><path d="M4 18.2h16"/><path d="M6.6 14.6a5.4 5.4 0 0 1 10.8 0"/><path d="M12 4.4v2.2M5.9 7.2l1.5 1.5M18.1 7.2l-1.5 1.5"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3.6v3.4M14 3.6v3.4M10 17v3.4M14 17v3.4M3.6 10H7M3.6 14H7M17 10h3.4M17 14h3.4"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3.4v17.2M4.6 7.7l14.8 8.6M19.4 7.7 4.6 16.3"/><path d="m9.4 4.6 2.6 2.2 2.6-2.2M9.4 19.4l2.6-2.2 2.6 2.2M5 10.2l.7 3.3-3.1 1.2M19 10.2l-.7 3.3 3.1 1.2"/></symbol>
+    <symbol id="i-ram" viewBox="0 0 24 24"><rect x="3.4" y="7.8" width="17.2" height="8.4" rx="1.8"/><path d="M7 12.2h.01M10 12.2h.01M13 12.2h.01M16 12.2h.01"/></symbol>
+    <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M12 4.6a2 2 0 0 0-2 2v7.1a3.6 3.6 0 1 0 4 0V6.6a2 2 0 0 0-2-2z"/><path d="M12 9v6"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2.8" y="8" width="15.4" height="8" rx="2"/><path d="M20.6 10.8v2.4"/><rect x="5.4" y="10.4" width="8" height="3.2" rx=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5.6v6.2a2.2 2.2 0 0 1-2.2 2.2H5.4"/><path d="m9.2 10-4 4 4 4"/></symbol>
+  </defs>
+</svg>
+
+<div class="chrome">
+  <div class="chrome-title">
+    <b>FORMA SHELL</b>
+    <span>направление интерфейса · черновик</span>
+  </div>
+  <div class="chips" role="group" aria-label="Сцена">
+    <button class="chip" data-scene="desktop" aria-pressed="true"><kbd>1</kbd>Рабочий стол</button>
+    <button class="chip" data-scene="launcher" aria-pressed="false"><kbd>2</kbd>Launcher</button>
+    <button class="chip" data-scene="control" aria-pressed="false"><kbd>3</kbd>Control Center</button>
+  </div>
+  <div class="chrome-actions">
+    <button class="chip" id="demoBtn" aria-pressed="false">Демо окна</button>
+    <button class="chip" id="swapDemoBtn" aria-pressed="false">Демо swap</button>
+    <button class="chip" id="resetBtn">Сброс</button>
+  </div>
+  <div class="chrome-note" id="windowState">1(1) · 2(2) · 3(4) · 4(0)</div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="frame" id="frame">
+    <div class="screen" id="screen">
+
+      <div class="wallpaper"><svg class="topo" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg></div>
+
+      <div class="bar">
+        <div class="cluster bar-left">
+          <div class="island clock">
+            <span class="time tnum">14:05</span>
+            <span class="date">Mon 14</span>
+            <span class="weather"><svg class="i"><use href="#i-snow"/></svg><span class="tnum">−16°</span></span>
+          </div>
+          <div class="island telemetry" aria-label="Telemetry">
+            <div class="gauge cpu" data-tip="CPU 34%">
+              <svg viewBox="0 0 28 28"><circle class="track" cx="14" cy="14" r="12.8"/><circle class="arc" cx="14" cy="14" r="12.8" stroke-dasharray="80.4" stroke-dashoffset="53"/></svg>
+              <svg class="i glyph"><use href="#i-chip"/></svg>
+            </div>
+            <div class="gauge ram" data-tip="RAM 62%">
+              <svg viewBox="0 0 28 28"><circle class="track" cx="14" cy="14" r="12.8"/><circle class="arc" cx="14" cy="14" r="12.8" stroke-dasharray="80.4" stroke-dashoffset="30.6"/></svg>
+              <svg class="i glyph"><use href="#i-ram"/></svg>
+            </div>
+            <div class="gauge tmp" data-tip="48 °C">
+              <svg viewBox="0 0 28 28"><circle class="track" cx="14" cy="14" r="12.8"/><circle class="arc" cx="14" cy="14" r="12.8" stroke-dasharray="80.4" stroke-dashoffset="42"/></svg>
+              <svg class="i glyph"><use href="#i-thermo"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="cluster bar-center">
+          <div class="island ambient" id="ambient" role="group" aria-label="Workspaces">
+            <button class="dot occupied" data-ws="1" data-tip="Workspace 1 · 1 window" aria-label="Workspace 1 · 1 window"></button>
+            <button class="dot occupied" data-ws="2" data-tip="Workspace 2 · 2 windows" aria-label="Workspace 2 · 2 windows"></button>
+            <div class="rail" id="ambientRail" data-ws="3">
+              <div class="winslot" id="winslot" hidden aria-hidden="true">
+                <svg viewBox="0 0 22 22">
+                  <circle cx="11" cy="11" r="10.2" fill="currentColor" fill-opacity=".08"
+                          stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/>
+                </svg>
+              </div>
+              <button class="win" data-id="kitty" data-name="Kitty" data-tip="Kitty" aria-label="Kitty">
+                <svg class="i"><use href="#i-terminal"/></svg>
+              </button>
+              <button class="win active" data-id="telegram" data-name="Telegram" data-tip="Telegram" aria-label="Telegram">
+                <svg class="i"><use href="#i-chat"/></svg>
+              </button>
+              <button class="win" data-id="firefox" data-name="Firefox" data-tip="Firefox" aria-label="Firefox">
+                <svg class="i"><use href="#i-globe"/></svg>
+              </button>
+              <button class="win" data-id="obsidian" data-name="Obsidian" data-tip="Obsidian" aria-label="Obsidian">
+                <svg class="i"><use href="#i-notebook"/></svg>
+              </button>
+            </div>
+            <button class="dot dot-empty" data-ws="4" data-tip="Workspace 4 · empty" aria-label="Workspace 4 · empty"></button>
+          </div>
+          <button class="island btn search" id="searchBtn" data-tip="Search · Super+Space" aria-label="Search">
+            <svg class="i"><use href="#i-search"/></svg>
+          </button>
+        </div>
+
+        <div class="cluster bar-right">
+          <div class="island media">
+            <div class="cover"><svg class="i"><use href="#i-music"/></svg></div>
+            <div class="media-meta">
+              <span class="media-title">Nightcall</span>
+              <span class="media-sub">Kavinsky</span>
+            </div>
+            <div class="media-controls">
+              <button class="mbtn" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
+              <button class="mbtn play" aria-label="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
+              <button class="mbtn" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button>
+            </div>
+          </div>
+          <button class="island btn system" id="systemBtn" aria-label="System status" data-tip="Wi-Fi · Bluetooth · Sound · Brightness">
+            <span class="sicon"><svg class="i"><use href="#i-wifi"/></svg></span>
+            <span class="sicon"><svg class="i"><use href="#i-bt"/></svg></span>
+            <span class="sicon"><svg class="i"><use href="#i-volume"/></svg></span>
+            <span class="sicon"><svg class="i"><use href="#i-sun"/></svg></span>
+            <span class="battery" data-tip="82% · 3 h 12 min left"><b class="tnum">82</b><i></i></span>
+          </button>
+          <button class="island btn iconbtn" data-tip="No new notifications" aria-label="Notifications">
+            <svg class="i"><use href="#i-bell"/></svg>
+          </button>
+          <button class="island btn iconbtn" id="menuBtn" data-tip="Control Center" aria-label="Control Center">
+            <svg class="i"><use href="#i-sliders"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="windragghost" id="windragghost" aria-hidden="true"></div>
+      <div class="wsdragghost" id="wsdragghost" aria-hidden="true"></div>
+      <div class="sr-only" id="windowLive" aria-live="polite"></div>
+
+      <div class="scrim" id="scrim"></div>
+
+      <section class="panel launcher" id="launcher" role="dialog" aria-modal="true" aria-label="Launcher" aria-hidden="true">
+        <div class="searchrow">
+          <svg class="i"><use href="#i-search"/></svg>
+          <input id="query" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="Search apps, windows and commands" aria-label="Search">
+          <span class="kbd">esc</span>
+        </div>
+        <div class="divider"></div>
+        <div class="results" id="results"></div>
+        <div class="launcher-foot">
+          <span class="hint"><span class="kbd">↑</span><span class="kbd">↓</span>navigate</span>
+          <span class="hint"><span class="kbd">↵</span>open</span>
+          <span class="hint"><span class="kbd">esc</span>close</span>
+          <span class="count" id="count">12 results</span>
+        </div>
+      </section>
+
+      <section class="panel control" id="control" role="dialog" aria-modal="true" aria-label="Control Center" aria-hidden="true">
+        <div class="cc-head">
+          <h2>Control Center</h2>
+          <button class="iconbtn" data-tip="Settings" aria-label="Settings">
+            <svg class="i"><use href="#i-sliders"/></svg>
+          </button>
+        </div>
+
+        <div class="tiles">
+          <button class="cc-tile on" aria-pressed="true" data-sub-on="forma-5G" data-sub-off="Off">
+            <svg class="i"><use href="#i-wifi"/></svg>
+            <span class="label">Wi-Fi</span>
+            <span class="sub">forma-5G</span>
+          </button>
+          <button class="cc-tile on" aria-pressed="true" data-sub-on="2 devices" data-sub-off="Off">
+            <svg class="i"><use href="#i-bt"/></svg>
+            <span class="label">Bluetooth</span>
+            <span class="sub">2 devices</span>
+          </button>
+          <button class="cc-tile" aria-pressed="false" data-sub-on="On" data-sub-off="Off">
+            <svg class="i"><use href="#i-moon"/></svg>
+            <span class="label">Do Not Disturb</span>
+            <span class="sub">Off</span>
+          </button>
+          <button class="cc-tile" aria-pressed="false" data-sub-on="Until 07:00" data-sub-off="Sunset to sunrise">
+            <svg class="i"><use href="#i-sunset"/></svg>
+            <span class="label">Night Light</span>
+            <span class="sub">Sunset to sunrise</span>
+          </button>
+        </div>
+
+        <div class="sliders">
+          <div class="srow">
+            <svg class="i"><use href="#i-sun"/></svg>
+            <input type="range" min="0" max="100" value="72" aria-label="Brightness" style="--fill:#E7C08D;--p:72%">
+            <output class="tnum">72%</output>
+          </div>
+          <div class="srow">
+            <svg class="i"><use href="#i-volume"/></svg>
+            <input type="range" min="0" max="100" value="38" aria-label="Volume" style="--fill:#A9D6BE;--p:38%">
+            <output class="tnum">38%</output>
+          </div>
+        </div>
+
+        <div class="player">
+          <div class="cover"><svg class="i"><use href="#i-music"/></svg></div>
+          <div class="txt">
+            <span class="name">Nightcall</span>
+            <span class="sub">Kavinsky — OutRun</span>
+          </div>
+          <div class="controls">
+            <button class="pbtn" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
+            <button class="pbtn main" aria-label="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
+            <button class="pbtn" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button>
+          </div>
+        </div>
+
+        <div class="cc-foot">
+          <svg class="i"><use href="#i-battery"/></svg>
+          <b class="tnum">82%</b>
+          <span>· 3 h 12 min left</span>
+          <button class="power" data-tip="Power menu — not in this preview" aria-label="Power">
+            <svg class="i"><use href="#i-power"/></svg>
+          </button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const screenEl = document.getElementById('screen');
+  const frame = document.getElementById('frame');
+  const stage = document.getElementById('stage');
+  const chips = Array.from(document.querySelectorAll('.chips .chip'));
+  const body = document.body;
+  const launcher = document.getElementById('launcher');
+  const control = document.getElementById('control');
+  const query = document.getElementById('query');
+  const results = document.getElementById('results');
+  const count = document.getElementById('count');
+  const scrim = document.getElementById('scrim');
+  const searchBtn = document.getElementById('searchBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const systemBtn = document.getElementById('systemBtn');
+
+  /* scale the 1280x720 canvas to the available stage */
+  let screenScale = 1;
+  function fit(){
+    const r = stage.getBoundingClientRect();
+    const s = Math.min((r.width - 32) / 1280, (r.height - 32) / 720, 1.15);
+    screenScale = s;
+    frame.style.width = (1280 * s) + 'px';
+    frame.style.height = (720 * s) + 'px';
+    screenEl.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+  fit();
+
+  /* wallpaper contour lines (decorative, deterministic) */
+  (function drawTopo(){
+    const svg = document.querySelector('.wallpaper svg.topo');
+    const NS = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < 26; i++){
+      const x = -70 + i * 53;
+      const a = 26 + 16 * Math.sin(i * 0.9);
+      const b = 34 + 18 * Math.cos(i * 1.27);
+      const o = 0.016 + 0.024 * Math.abs(Math.sin(i * 0.63 + 0.4));
+      const d = 'M ' + x + ' -60 C ' + (x + a) + ' 140, ' + (x - b) + ' 300, ' + (x + 8) + ' 430 ' +
+                'C ' + (x + a * 1.25) + ' 560, ' + (x - b * 1.1) + ' 660, ' + (x + 14) + ' 800';
+      const el = document.createElementNS(NS, 'path');
+      el.setAttribute('d', d);
+      el.setAttribute('fill', 'none');
+      el.setAttribute('stroke', i % 7 === 3 ? '#A9D6BE' : '#8FD3DC');
+      el.setAttribute('stroke-opacity', o.toFixed(3));
+      el.setAttribute('stroke-width', i % 6 === 0 ? '1.3' : '1');
+      svg.appendChild(el);
+    }
+  })();
+
+  /* ---------- scenes ---------- */
+  let opener = null;
+  function setScene(name, source){
+    if (ambientDrag) cancelWindowDrag();
+    if (wsDrag) cancelWorkspaceDrag();
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur();
+    }
+    body.dataset.scene = name;
+    chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.scene === name)));
+    launcher.setAttribute('aria-hidden', String(name !== 'launcher'));
+    control.setAttribute('aria-hidden', String(name !== 'control'));
+    if (name === 'launcher') {
+      opener = source || opener;
+      query.value = '';
+      selected = 0;
+      render();
+      requestAnimationFrame(() => query.focus());
+    } else if (name === 'control') {
+      opener = source || opener;
+    }
+    if (name === 'desktop' && opener) {
+      opener.focus();
+      opener = null;
+    }
+  }
+
+  chips.forEach(c => c.addEventListener('click', () => setScene(c.dataset.scene, null)));
+  searchBtn.addEventListener('click', () => setScene('launcher', searchBtn));
+  menuBtn.addEventListener('click', () => setScene('control', menuBtn));
+  systemBtn.addEventListener('click', () => setScene('control', systemBtn));
+  scrim.addEventListener('click', () => setScene('desktop'));
+
+  document.addEventListener('keydown', e => {
+    if (ambientDrag || wsDrag) return;
+    const typing = document.activeElement === query || e.target === query;
+    const inLauncher = body.dataset.scene === 'launcher';
+    if (e.key === 'Escape') { setScene('desktop'); return; }
+    if (!typing && (e.key === '1' || e.key === '2' || e.key === '3')) {
+      setScene({1:'desktop',2:'launcher',3:'control'}[e.key], null);
+      e.preventDefault();
+    }
+    if (!typing && e.key === '/') {
+      setScene('launcher', searchBtn);
+      e.preventDefault();
+    }
+    if (inLauncher && (typing || e.target === document.body) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      if (!items.length) return;
+      selected = (selected + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      paintSelection();
+    }
+    if (inLauncher && (typing || e.target === document.body) && e.key === 'Enter' && items[selected]) {
+      activate(items[selected].name);
+    }
+  });
+
+  /* ---------- launcher ---------- */
+  const apps = [
+    {name:'Terminal',       desc:'Kitty',            icon:'i-terminal'},
+    {name:'Files',          desc:'Nautilus',         icon:'i-folder'},
+    {name:'Firefox',        desc:'Browser',          icon:'i-globe'},
+    {name:'Spotify',        desc:'Music',            icon:'i-music'},
+    {name:'Obsidian',       desc:'Notes',            icon:'i-notebook'},
+    {name:'Telegram',       desc:'Messaging',        icon:'i-chat'},
+    {name:'Settings',       desc:'System',           icon:'i-sliders'},
+    {name:'Screenshot',     desc:'Utility',          icon:'i-camera'},
+    {name:'Color Picker',   desc:'Utility',          icon:'i-palette'},
+    {name:'Calculator',     desc:'Utility',          icon:'i-calc'},
+    {name:'Image Viewer',   desc:'Utility',          icon:'i-image'},
+    {name:'Assistant',      desc:'Utility',          icon:'i-spark'}
+  ];
+  let items = [];
+  let selected = 0;
+
+  const esc = s => s.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+
+  function highlight(name, q){
+    if (!q) return esc(name);
+    const i = name.toLowerCase().indexOf(q);
+    if (i < 0) return esc(name);
+    return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + q.length)) + '</mark>' + esc(name.slice(i + q.length));
+  }
+
+  function render(){
+    const q = query.value.trim().toLowerCase();
+    items = apps.filter(a => (a.name + ' ' + a.desc).toLowerCase().includes(q));
+    if (selected >= items.length) selected = 0;
+
+    if (!items.length) {
+      results.innerHTML =
+        '<div class="empty"><b>No matches</b><span>Try another app name or command</span></div>';
+    } else {
+      results.innerHTML =
+        '<div class="section-label">Applications</div>' +
+        items.map((a, i) =>
+          '<button class="row" data-i="' + i + '"' + (i === selected ? ' data-sel' : '') + '>' +
+            '<span class="tile"><svg class="i"><use href="#' + a.icon + '"/></svg></span>' +
+            '<span class="txt"><span class="name">' + highlight(a.name, q) + '</span>' +
+            '<span class="desc">' + esc(a.desc) + '</span></span>' +
+            '<span class="enter"><svg class="i"><use href="#i-enter"/></svg></span>' +
+          '</button>'
+        ).join('');
+    }
+    count.textContent = items.length + (items.length === 1 ? ' result' : ' results');
+
+    results.querySelectorAll('.row').forEach(row => {
+      row.addEventListener('mouseenter', () => {
+        selected = Number(row.dataset.i);
+        paintSelection();
+      });
+      row.addEventListener('click', () => activate(items[Number(row.dataset.i)].name, row));
+    });
+    paintSelection();
+  }
+
+  function paintSelection(){
+    results.querySelectorAll('.row').forEach(row => {
+      row.classList.toggle('sel', Number(row.dataset.i) === selected);
+    });
+    const row = results.querySelector('.row.sel');
+    if (row) row.scrollIntoView({block:'nearest'});
+  }
+
+  function activate(name, row){
+    const el = row || results.querySelector('.row.sel');
+    if (el) el.classList.add('press');
+    setTimeout(() => setScene('desktop'), 110);
+  }
+
+  query.addEventListener('input', () => { selected = 0; render(); });
+  render();
+
+  /* ---------- control center ---------- */
+  document.querySelectorAll('.cc-tile').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const on = tile.getAttribute('aria-pressed') !== 'true';
+      tile.setAttribute('aria-pressed', String(on));
+      tile.classList.toggle('on', on);
+      const sub = tile.querySelector('.sub');
+      sub.textContent = on ? tile.dataset.subOn : tile.dataset.subOff;
+    });
+  });
+
+  document.querySelectorAll('input[type=range]').forEach(input => {
+    const out = input.parentElement.querySelector('output');
+    const sync = () => {
+      input.style.setProperty('--p', input.value + '%');
+      out.textContent = input.value + '%';
+    };
+    input.addEventListener('input', sync);
+    sync();
+  });
+
+  /* ---------- ambient: windows + workspaces ---------- */
+  const ambientEl = document.getElementById('ambient');
+  const ambientRail = document.getElementById('ambientRail');
+  const winslotEl = document.getElementById('winslot');
+  const winGhostEl = document.getElementById('windragghost');
+  const wsGhostEl = document.getElementById('wsdragghost');
+  const windowLiveEl = document.getElementById('windowLive');
+  const windowStateEl = document.getElementById('windowState');
+  const demoBtn = document.getElementById('demoBtn');
+  const swapDemoBtn = document.getElementById('swapDemoBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const winEls = [...document.querySelectorAll('.win')];
+  const winById = new Map(winEls.map(el => [el.dataset.id, el]));
+  const ambientDots = [...document.querySelectorAll('.ambient .dot')];
+  const wsEntries = () => [...ambientEl.querySelectorAll('.dot, .rail')];
+  const winStep = 27;
+  const winCell = 22;
+  const winInset = 2;
+
+  const wsInitialOrder = [1, 2, 3, 4];
+  const wsInitialCounts = { 1: 1, 2: 2, 4: 0 };
+  const wsActive = 3;
+  const wsAppFixtures = {
+    1: [{ name: 'Files', icon: '#i-folder' }],
+    2: [{ name: 'Spotify', icon: '#i-music' }, { name: 'Obsidian', icon: '#i-notebook' }],
+    4: []
+  };
+  let wsOrder = wsInitialOrder.slice();
+  let wsCounts = Object.assign({}, wsInitialCounts);
+
+  const winInitialOrder = winEls.map(el => el.dataset.id);
+  let winOrder = winInitialOrder.slice();
+  let activeWin = (winEls.find(el => el.classList.contains('active')) || winEls[0]).dataset.id;
+  let ambientDrag = null;
+  let ambientPress = null;
+  let wsDrag = null;
+  let wsPress = null;
+  let suppressWinClick = false;
+
+  function windowCountFor(ws){
+    return ws === wsActive ? winOrder.length : (wsCounts[ws] || 0);
+  }
+
+  function workspaceApps(ws){
+    if (ws !== wsActive) return (wsAppFixtures[ws] || []).slice();
+    return winOrder.map(id => {
+      const el = winById.get(id);
+      return {
+        name: el ? el.dataset.name : '',
+        icon: (el && el.querySelector('use') && el.querySelector('use').getAttribute('href')) || '#i-terminal'
+      };
+    });
+  }
+
+  function buildWorkspaceGhost(ws){
+    const apps = workspaceApps(ws).slice(0, 5);
+    wsGhostEl.innerHTML = '';
+    wsGhostEl.style.width = (apps.length ? 27 * apps.length - 1 : 26) + 'px';
+    wsGhostEl.style.height = '26px';
+    if (apps.length === 0) {
+      const dot = document.createElement('span');
+      dot.className = 'wsdrag-empty';
+      wsGhostEl.appendChild(dot);
+      return;
+    }
+    apps.forEach((app, index) => {
+      const cell = document.createElement('span');
+      cell.className = 'wsdrag-app';
+      cell.style.left = (2 + index * 27) + 'px';
+      cell.innerHTML = '<svg class="i"><use href="' + app.icon + '"/></svg>';
+      wsGhostEl.appendChild(cell);
+    });
+  }
+
+  function layoutWindows(){
+    const n = winOrder.length;
+    ambientRail.style.width = (winInset * 2 + n * winCell + Math.max(0, n - 1) * (winStep - winCell)) + 'px';
+
+    if (!ambientDrag) {
+      winOrder.forEach((id, index) => {
+        const el = winById.get(id);
+        el.style.display = '';
+        el.style.left = (winInset + index * winStep) + 'px';
+        el.classList.toggle('active', id === activeWin);
+        el.setAttribute('aria-current', id === activeWin ? 'true' : 'false');
+      });
+      winslotEl.hidden = true;
+      winGhostEl.classList.remove('visible');
+      ambientRail.classList.remove('drag-outside');
+      updateDotLabels();
+      updateWindowState();
+      return;
+    }
+
+    const remaining = winOrder.filter(id => id !== ambientDrag.id);
+    const insertion = Math.max(0, Math.min(ambientDrag.insertion, remaining.length));
+    let position = 0;
+    remaining.forEach((id, index) => {
+      if (index === insertion) position++;
+      const el = winById.get(id);
+      el.style.display = '';
+      el.style.left = (winInset + position * winStep) + 'px';
+      el.classList.toggle('active', id === activeWin);
+      el.setAttribute('aria-current', id === activeWin ? 'true' : 'false');
+      position++;
+    });
+    winById.get(ambientDrag.id).style.display = 'none';
+    winslotEl.hidden = false;
+    winslotEl.style.left = (winInset + insertion * winStep) + 'px';
+    winGhostEl.classList.add('visible');
+    ambientRail.classList.toggle('drag-outside', !ambientDrag.inside);
+    updateDotLabels();
+    updateWindowState();
+  }
+
+  function updateDotLabels(){
+    ambientDots.forEach(dot => {
+      const ws = Number(dot.dataset.ws);
+      const count = windowCountFor(ws);
+      dot.classList.toggle('occupied', count > 0);
+      dot.classList.toggle('dot-empty', count === 0);
+      const label = 'Workspace ' + ws + (count === 0
+        ? ' · empty'
+        : ' · ' + count + (count === 1 ? ' window' : ' windows'));
+      dot.dataset.tip = label;
+      dot.setAttribute('aria-label', label);
+    });
+  }
+
+  function updateWindowState(){
+    if (wsDrag) {
+      windowStateEl.textContent = 'пространство ' + wsDrag.ws
+        + (wsDrag.target != null ? ' → ' + wsDrag.target : ' → …');
+      return;
+    }
+    if (ambientDrag) {
+      const name = winById.get(ambientDrag.id).dataset.name;
+      windowStateEl.textContent = ambientDrag.targetWs != null
+        ? name + ' → пространство ' + ambientDrag.targetWs
+        : name + ' → ' + (ambientDrag.insertion + 1);
+      return;
+    }
+    windowStateEl.textContent = wsOrder
+      .map(ws => ws + '(' + windowCountFor(ws) + ')')
+      .join(' · ');
+  }
+
+  function applyWorkspaceOrder(animate){
+    const entries = wsEntries();
+    const before = new Map(entries.map(el => [el, el.offsetLeft]));
+    entries.forEach(el => {
+      el.style.order = String(wsOrder.indexOf(Number(el.dataset.ws)));
+    });
+    void ambientEl.offsetWidth;
+    if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    entries.forEach(el => {
+      const dx = before.get(el) - el.offsetLeft;
+      if (Math.abs(dx) < 0.5) return;
+      el.animate([
+        { transform: 'translateX(' + dx + 'px)' },
+        { transform: 'translateX(0)' }
+      ], { duration: 180, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    });
+  }
+
+  function swapWorkspaces(a, b){
+    const ia = wsOrder.indexOf(a);
+    const ib = wsOrder.indexOf(b);
+    if (ia < 0 || ib < 0 || ia === ib) return;
+    const tmp = wsOrder[ia];
+    wsOrder[ia] = wsOrder[ib];
+    wsOrder[ib] = tmp;
+    applyWorkspaceOrder(true);
+    updateWindowState();
+    windowLiveEl.textContent = 'Пространства ' + a + ' и ' + b + ' поменялись местами';
+  }
+
+  function ambientInsertionAt(clientX){
+    const rect = ambientRail.getBoundingClientRect();
+    const x = (clientX - rect.left) / screenScale;
+    const remainingCount = Math.max(0, winOrder.length - 1);
+    const insertion = Math.round((x - winInset - winCell / 2) / winStep);
+    return Math.max(0, Math.min(remainingCount, insertion));
+  }
+
+  function setWinGhostAt(clientX, clientY){
+    const rect = screenEl.getBoundingClientRect();
+    winGhostEl.style.left = ((clientX - rect.left) / screenScale) + 'px';
+    winGhostEl.style.top = ((clientY - rect.top) / screenScale) + 'px';
+  }
+
+  function setWsGhostAt(clientX, clientY){
+    const rect = screenEl.getBoundingClientRect();
+    wsGhostEl.style.left = ((clientX - rect.left) / screenScale) + 'px';
+    wsGhostEl.style.top = ((clientY - rect.top) / screenScale) + 'px';
+  }
+
+  function dotWorkspaceAt(clientX, clientY){
+    const radius = 14 * screenScale;
+    let best = null;
+    let bestDistance = radius;
+    ambientDots.forEach(dot => {
+      const rect = dot.getBoundingClientRect();
+      const distance = Math.hypot(clientX - (rect.left + rect.width / 2),
+                                  clientY - (rect.top + rect.height / 2));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = Number(dot.dataset.ws);
+      }
+    });
+    return best;
+  }
+
+  function setDotTarget(ws){
+    ambientDots.forEach(dot => {
+      dot.classList.toggle('ws-target', Number(dot.dataset.ws) === ws);
+    });
+  }
+
+  function workspaceTargetAt(clientX, clientY, sourceEl){
+    const railRect = ambientRail.getBoundingClientRect();
+    if (sourceEl !== ambientRail
+        && clientX >= railRect.left - 4 && clientX <= railRect.right + 4
+        && clientY >= railRect.top - 6 && clientY <= railRect.bottom + 6) {
+      return ambientRail;
+    }
+    const radius = 14 * screenScale;
+    let best = null;
+    let bestDistance = radius;
+    ambientDots.forEach(dot => {
+      if (dot === sourceEl) return;
+      const rect = dot.getBoundingClientRect();
+      const distance = Math.hypot(clientX - (rect.left + rect.width / 2),
+                                  clientY - (rect.top + rect.height / 2));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = dot;
+      }
+    });
+    return best;
+  }
+
+  function startWindowDrag(id, event){
+    suppressWinClick = true;
+    const fromIndex = winOrder.indexOf(id);
+    ambientDrag = {
+      id, fromIndex, insertion: fromIndex,
+      inside: true, targetWs: null, demo: false
+    };
+    const el = winById.get(id);
+    winGhostEl.innerHTML = el.querySelector('svg').outerHTML;
+    setWinGhostAt(event.clientX, event.clientY);
+    body.classList.add('dragging');
+    screenEl.classList.add('dragging');
+    layoutWindows();
+    windowLiveEl.textContent = 'Перетаскивание: ' + el.dataset.name;
+  }
+
+  function onWinPointerDown(event){
+    if (event.button !== 0 || wsDrag) return;
+    if (ambientDrag && ambientDrag.demo) cancelWindowDemo();
+    const el = event.currentTarget;
+    ambientPress = { id: el.dataset.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    el.focus({ preventScroll: true });
+    window.addEventListener('pointermove', onWinPointerMove);
+    window.addEventListener('pointerup', onWinPointerUp);
+    window.addEventListener('pointercancel', onWinPointerUp);
+  }
+
+  function onWinPointerMove(event){
+    if (!ambientPress || event.pointerId !== ambientPress.pointerId) return;
+    const dx = event.clientX - ambientPress.x;
+    const dy = event.clientY - ambientPress.y;
+    if (!ambientDrag && Math.hypot(dx, dy) > 6) startWindowDrag(ambientPress.id, event);
+    if (!ambientDrag) return;
+
+    event.preventDefault();
+    setWinGhostAt(event.clientX, event.clientY);
+
+    const rect = ambientRail.getBoundingClientRect();
+    const overRail = event.clientX >= rect.left - 4 && event.clientX <= rect.right + 4
+      && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8;
+    const targetWs = overRail ? null : dotWorkspaceAt(event.clientX, event.clientY);
+    ambientDrag.targetWs = targetWs;
+    setDotTarget(targetWs);
+    ambientDrag.inside = overRail;
+
+    if (ambientDrag.inside) {
+      const insertion = ambientInsertionAt(event.clientX);
+      if (insertion !== ambientDrag.insertion) {
+        ambientDrag.insertion = insertion;
+        layoutWindows();
+      }
+    }
+    ambientRail.classList.toggle('drag-outside', !ambientDrag.inside);
+    updateWindowState();
+  }
+
+  function onWinPointerUp(event){
+    if (!ambientPress || event.pointerId !== ambientPress.pointerId) return;
+    const drag = ambientDrag;
+    cleanupWinPress();
+    if (drag && !drag.demo) finishWindowDrag(drag);
+  }
+
+  function cleanupWinPress(){
+    window.removeEventListener('pointermove', onWinPointerMove);
+    window.removeEventListener('pointerup', onWinPointerUp);
+    window.removeEventListener('pointercancel', onWinPointerUp);
+    ambientPress = null;
+  }
+
+  function finishWindowDrag(drag){
+    ambientDrag = null;
+    body.classList.remove('dragging');
+    screenEl.classList.remove('dragging');
+    ambientRail.classList.remove('drag-outside');
+    winGhostEl.classList.remove('visible');
+    setDotTarget(null);
+
+    if (drag.targetWs != null) {
+      moveWindowToWorkspace(drag.id, drag.targetWs);
+    } else if (drag.inside) {
+      const remaining = winOrder.filter(id => id !== drag.id);
+      const insertion = Math.max(0, Math.min(drag.insertion, remaining.length));
+      remaining.splice(insertion, 0, drag.id);
+      winOrder = remaining;
+      layoutWindows();
+      windowLiveEl.textContent = winById.get(drag.id).dataset.name
+        + ' перемещён на позицию ' + (insertion + 1);
+      winById.get(drag.id).focus({ preventScroll: true });
+    } else {
+      layoutWindows();
+      windowLiveEl.textContent = 'Перемещение отменено';
+    }
+    suppressWinClick = true;
+    setTimeout(() => { suppressWinClick = false; }, 350);
+    updateDemoButtons();
+  }
+
+  function moveWindowToWorkspace(id, ws){
+    const el = winById.get(id);
+    if (!el) return;
+    winOrder = winOrder.filter(x => x !== id);
+    wsCounts[ws] = (wsCounts[ws] || 0) + 1;
+    if (activeWin === id) activeWin = winOrder[0] || null;
+    el.style.display = 'none';
+    layoutWindows();
+    windowLiveEl.textContent = el.dataset.name + ' перенесён на пространство ' + ws;
+    const next = winOrder[0];
+    if (next) winById.get(next).focus({ preventScroll: true });
+  }
+
+  function cancelWindowDrag(){
+    if (!ambientDrag) return;
+    ambientDrag = null;
+    cleanupWinPress();
+    body.classList.remove('dragging');
+    screenEl.classList.remove('dragging');
+    ambientRail.classList.remove('drag-outside');
+    winGhostEl.classList.remove('visible');
+    setDotTarget(null);
+    layoutWindows();
+    windowLiveEl.textContent = 'Перемещение отменено';
+    suppressWinClick = true;
+    setTimeout(() => { suppressWinClick = false; }, 350);
+    updateDemoButtons();
+  }
+
+  winEls.forEach(el => {
+    el.addEventListener('pointerdown', onWinPointerDown);
+    el.addEventListener('click', onWinClick);
+    el.addEventListener('keydown', onWinKeyDown);
+  });
+
+  function onWinClick(event){
+    if (suppressWinClick) { suppressWinClick = false; return; }
+    activateWindow(event.currentTarget.dataset.id);
+  }
+
+  function activateWindow(id){
+    activeWin = id;
+    layoutWindows();
+    winById.get(id).focus({ preventScroll: true });
+    windowLiveEl.textContent = winById.get(id).dataset.name + ' — активно';
+  }
+
+  function onWinKeyDown(event){
+    const id = event.currentTarget.dataset.id;
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault();
+      activateWindow(id);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      const from = winOrder.indexOf(id);
+      const to = from + (event.key === 'ArrowLeft' ? -1 : 1);
+      if (to < 0 || to >= winOrder.length) return;
+      winOrder.splice(from, 1);
+      winOrder.splice(to, 0, id);
+      layoutWindows();
+      winById.get(id).focus({ preventScroll: true });
+      windowLiveEl.textContent = winById.get(id).dataset.name + ' перемещён на позицию ' + (to + 1);
+    }
+  }
+
+  /* right-button drag: swap workspaces as entries */
+  function onWsPointerDown(event){
+    if (event.button !== 2 || ambientDrag) return;
+    if (wsDrag && wsDrag.demo) cancelWorkspaceDemo();
+    wsPress = {
+      el: event.currentTarget,
+      x: event.clientX,
+      y: event.clientY,
+      pointerId: event.pointerId
+    };
+    event.preventDefault();
+    window.addEventListener('pointermove', onWsPointerMove);
+    window.addEventListener('pointerup', onWsPointerUp);
+    window.addEventListener('pointercancel', onWsPointerUp);
+  }
+
+  function onWsPointerMove(event){
+    if (!wsPress || event.pointerId !== wsPress.pointerId) return;
+    const dx = event.clientX - wsPress.x;
+    const dy = event.clientY - wsPress.y;
+    if (!wsDrag && Math.hypot(dx, dy) > 6) startWorkspaceDrag(wsPress.el, event);
+    if (!wsDrag) return;
+
+    event.preventDefault();
+    setWsGhostAt(event.clientX, event.clientY);
+    const targetEl = workspaceTargetAt(event.clientX, event.clientY, wsDrag.el);
+    wsDrag.targetEl = targetEl;
+    wsDrag.target = targetEl ? Number(targetEl.dataset.ws) : null;
+    wsEntries().forEach(el => el.classList.toggle('ws-target', el === targetEl));
+    updateWindowState();
+  }
+
+  function startWorkspaceDrag(el, event){
+    const ws = Number(el.dataset.ws);
+    wsDrag = { ws, el, targetEl: null, target: null, demo: false };
+    el.classList.add('ws-source');
+    buildWorkspaceGhost(ws);
+    setWsGhostAt(event.clientX, event.clientY);
+    wsGhostEl.classList.add('visible');
+    body.classList.add('dragging');
+    screenEl.classList.add('dragging');
+    updateWindowState();
+    windowLiveEl.textContent = 'Перетаскивание пространства ' + ws;
+  }
+
+  function onWsPointerUp(event){
+    if (!wsPress || event.pointerId !== wsPress.pointerId) return;
+    const drag = wsDrag;
+    cleanupWsPress();
+    if (drag && !drag.demo) finishWorkspaceDrag(drag.target != null);
+  }
+
+  function cleanupWsPress(){
+    window.removeEventListener('pointermove', onWsPointerMove);
+    window.removeEventListener('pointerup', onWsPointerUp);
+    window.removeEventListener('pointercancel', onWsPointerUp);
+    wsPress = null;
+  }
+
+  function finishWorkspaceDrag(drop){
+    const drag = wsDrag;
+    if (!drag) return;
+    wsDrag = null;
+    cleanupWsPress();
+    body.classList.remove('dragging');
+    screenEl.classList.remove('dragging');
+    wsGhostEl.classList.remove('visible');
+    wsEntries().forEach(el => el.classList.remove('ws-source', 'ws-target'));
+
+    if (drop && drag.target != null && drag.target !== drag.ws) {
+      swapWorkspaces(drag.ws, drag.target);
+    } else {
+      updateWindowState();
+      windowLiveEl.textContent = 'Перемещение пространства отменено';
+    }
+    updateDemoButtons();
+  }
+
+  function cancelWorkspaceDrag(){
+    if (!wsDrag) return;
+    wsDrag = null;
+    cleanupWsPress();
+    body.classList.remove('dragging');
+    screenEl.classList.remove('dragging');
+    wsGhostEl.classList.remove('visible');
+    wsEntries().forEach(el => el.classList.remove('ws-source', 'ws-target'));
+    updateWindowState();
+    windowLiveEl.textContent = 'Перемещение пространства отменено';
+    updateDemoButtons();
+  }
+
+  ambientDots.forEach(dot => {
+    dot.addEventListener('pointerdown', onWsPointerDown);
+  });
+  ambientRail.addEventListener('pointerdown', onWsPointerDown);
+  screenEl.addEventListener('contextmenu', event => event.preventDefault());
+
+  /* dev-only demos: show the target states without a pointer */
+  function startWindowDemo(){
+    cancelWorkspaceDemo();
+    if (ambientDrag) cancelWindowDrag();
+    setScene('desktop');
+    const id = 'firefox';
+    ambientDrag = {
+      id, fromIndex: winOrder.indexOf(id), insertion: 0,
+      inside: false, targetWs: 2, demo: true
+    };
+    const el = winById.get(id);
+    winGhostEl.innerHTML = el.querySelector('svg').outerHTML;
+    winGhostEl.style.left = '620px';
+    winGhostEl.style.top = '300px';
+    body.classList.add('dragging');
+    screenEl.classList.add('dragging');
+    setDotTarget(2);
+    layoutWindows();
+    updateDemoButtons();
+    windowLiveEl.textContent = 'Демонстрация переноса окна на пространство 2';
+  }
+
+  function startWorkspaceDemo(){
+    cancelWindowDemo();
+    if (wsDrag) cancelWorkspaceDrag();
+    setScene('desktop');
+    const el = ambientDots.find(dot => Number(dot.dataset.ws) === 2);
+    wsDrag = { ws: 2, el, targetEl: ambientRail, target: 3, demo: true };
+    el.classList.add('ws-source');
+    ambientRail.classList.add('ws-target');
+    buildWorkspaceGhost(2);
+    wsGhostEl.style.left = '620px';
+    wsGhostEl.style.top = '300px';
+    wsGhostEl.classList.add('visible');
+    body.classList.add('dragging');
+    screenEl.classList.add('dragging');
+    updateWindowState();
+    updateDemoButtons();
+    windowLiveEl.textContent = 'Демонстрация обмена пространств 2 и 3';
+  }
+
+  function cancelWindowDemo(){
+    if (ambientDrag && ambientDrag.demo) cancelWindowDrag();
+  }
+
+  function cancelWorkspaceDemo(){
+    if (wsDrag && wsDrag.demo) cancelWorkspaceDrag();
+  }
+
+  function updateDemoButtons(){
+    const windowOn = !!(ambientDrag && ambientDrag.demo);
+    demoBtn.setAttribute('aria-pressed', String(windowOn));
+    demoBtn.textContent = windowOn ? 'Отменить окно' : 'Демо окна';
+    const swapOn = !!(wsDrag && wsDrag.demo);
+    swapDemoBtn.setAttribute('aria-pressed', String(swapOn));
+    swapDemoBtn.textContent = swapOn ? 'Отменить swap' : 'Демо swap';
+  }
+
+  demoBtn.addEventListener('click', () => {
+    if (ambientDrag && ambientDrag.demo) cancelWindowDrag();
+    else startWindowDemo();
+  });
+
+  swapDemoBtn.addEventListener('click', () => {
+    if (wsDrag && wsDrag.demo) cancelWorkspaceDrag();
+    else startWorkspaceDemo();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    cancelWindowDrag();
+    cancelWorkspaceDrag();
+    wsOrder = wsInitialOrder.slice();
+    wsCounts = Object.assign({}, wsInitialCounts);
+    winOrder = winInitialOrder.slice();
+    activeWin = 'telegram';
+    winEls.forEach(el => { el.style.display = ''; });
+    applyWorkspaceOrder(false);
+    layoutWindows();
+    windowLiveEl.textContent = 'Порядок и пространства сброшены';
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (ambientDrag || wsDrag) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (ambientDrag) cancelWindowDrag();
+      if (wsDrag) cancelWorkspaceDrag();
+    }
+  }, true);
+
+  window.addEventListener('resize', () => {
+    if (ambientDrag && !ambientDrag.demo) cancelWindowDrag();
+    if (wsDrag && !wsDrag.demo) cancelWorkspaceDrag();
+  });
+
+  applyWorkspaceOrder(false);
+  ambientRail.classList.add('booting');
+  layoutWindows();
+  requestAnimationFrame(() => requestAnimationFrame(() => ambientRail.classList.remove('booting')));
+
+  const previewParams = new URLSearchParams(location.search);
+  if (previewParams.has('swap')) requestAnimationFrame(() => startWorkspaceDemo());
+  else if (previewParams.has('demo')) requestAnimationFrame(() => startWindowDemo());
+})();
+</script>
+</body>
+</html>
