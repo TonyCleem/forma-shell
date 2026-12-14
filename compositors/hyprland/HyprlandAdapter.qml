@@ -41,6 +41,23 @@ Singleton {
         toplevelRefresh.restart();
     }
 
+    property string lastToplevelSignature: ""
+
+    function toplevelSignature() {
+        const list = root.toplevels;
+        let signature = "";
+        for (let i = 0; i < list.length; i++) {
+            const toplevel = list[i];
+            const ipc = toplevel.lastIpcObject || {};
+            const at = ipc.at;
+            signature += root.normalizeAddress(toplevel.address || ipc.address || "")
+                       + ":" + (toplevel.workspace ? toplevel.workspace.id : -1)
+                       + ":" + (at && at.length >= 2 ? at[0] : 0)
+                       + "," + (at && at.length >= 2 ? at[1] : 0) + ";";
+        }
+        return signature;
+    }
+
     function escapeLuaString(value) {
         return String(value).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
     }
@@ -238,9 +255,30 @@ Singleton {
     // refreshes and keep a slow fallback so dock order follows the compositor.
     Timer {
         id: toplevelRefresh
-        interval: 50
+        interval: 8
         repeat: false
-        onTriggered: Hyprland.refreshToplevels()
+        onTriggered: {
+            Hyprland.refreshToplevels();
+            toplevelRevision.restart();
+        }
+    }
+
+    // Quickshell refreshes toplevel geometry asynchronously. Bump the service
+    // revision just after that so the strip binding follows a keyboard window
+    // move on the next frame instead of waiting for an unrelated event. Only
+    // notify when geometry/workspace actually changed, so the periodic fallback
+    // cannot cause a needless rebind every tick.
+    Timer {
+        id: toplevelRevision
+        interval: 12
+        repeat: false
+        onTriggered: {
+            const signature = root.toplevelSignature();
+            if (signature === root.lastToplevelSignature)
+                return;
+            root.lastToplevelSignature = signature;
+            root.workspaceActivity();
+        }
     }
 
     // Workspace id renames/removals do not always produce a compositor event
@@ -258,10 +296,10 @@ Singleton {
     }
 
     Timer {
-        interval: 1000
+        interval: 250
         repeat: true
         running: root.toplevels.length > 0
-        onTriggered: Hyprland.refreshToplevels()
+        onTriggered: root.scheduleToplevelRefresh()
     }
 
     Timer {
