@@ -22,21 +22,10 @@ Rectangle {
     property real wheelAngleAccum: 0
     property bool wheelGestureLocked: false
 
-    // User-defined order of workspace entries in the strip. Empty means the
-    // compositor's natural id order. The order lives for the session; the
-    // active workspace itself is still owned by the compositor.
-    property var workspaceOrder: []
-    readonly property var serviceSlots: CompositorService.workspacesFor(screen)
-    readonly property var slots: {
-        const source = serviceSlots;
-        if (workspaceOrder.length === 0)
-            return source;
-        const rank = id => {
-            const index = workspaceOrder.indexOf(id);
-            return index < 0 ? 10000 + id : index;
-        };
-        return source.slice().sort((a, b) => rank(a.id) - rank(b.id));
-    }
+    // Workspaces are always shown in the compositor's own id order. Dragging a
+    // workspace onto another swaps their real ids in Hyprland, so the strip
+    // order and the m~N workspace-query keybindings stay in sync.
+    readonly property var slots: CompositorService.workspacesFor(screen)
     readonly property var allWindows: AppService.runningWindowsFor(screen)
     readonly property int slotCount: slots.length
     readonly property int activeIndex: {
@@ -186,7 +175,8 @@ Rectangle {
         const overBar = local.y >= -8 && local.y <= height + 8;
         const index = overBar ? targetIndexAt(local.x) : -1;
         const target = index >= 0 && index < slots.length ? slots[index] : null;
-        workspaceDragTargetId = target && target.id !== workspaceDragSourceId
+        workspaceDragTargetId = target
+                                && target.id !== workspaceDragSourceId
                                 ? target.id : -1;
     }
 
@@ -302,16 +292,10 @@ Rectangle {
     function finishWorkspaceDrag() {
         if (workspaceDragActive
                 && workspaceDragTargetId !== -1
-                && workspaceDragTargetId !== workspaceDragSourceId) {
-            const order = slots.map(slot => slot.id);
-            const from = order.indexOf(workspaceDragSourceId);
-            const to = order.indexOf(workspaceDragTargetId);
-            if (from >= 0 && to >= 0) {
-                const tmp = order[from];
-                order[from] = order[to];
-                order[to] = tmp;
-                workspaceOrder = order;
-            }
+                && workspaceDragTargetId !== workspaceDragSourceId
+                && workspaceDragSourceId > 0) {
+            AppService.swapWorkspaces(screen, workspaceDragSourceId,
+                                      workspaceDragTargetId);
         }
 
         workspaceDragActive = false;

@@ -243,6 +243,20 @@ Singleton {
         onTriggered: Hyprland.refreshToplevels()
     }
 
+    // Workspace id renames/removals do not always produce a compositor event
+    // that Quickshell maps onto the workspace model. Refresh explicitly after
+    // an id swap so the strip and m~N ordering agree.
+    Timer {
+        id: workspaceRefresh
+        interval: 80
+        repeat: false
+        onTriggered: {
+            Hyprland.refreshWorkspaces();
+            Hyprland.refreshToplevels();
+            root.workspaceActivity();
+        }
+    }
+
     Timer {
         interval: 1000
         repeat: true
@@ -379,6 +393,104 @@ Singleton {
                      + "sleep 0.15; "
                      + "hyprctl keyword cursor:no_warps ${prev:-false} >/dev/null";
         root.runProcessCommand(["sh", "-c", script, "sh"].concat(dispatchers));
+    }
+
+    function nextTemporaryWorkspaceId() {
+        let maxId = 0;
+        const list = root.workspaces;
+        for (let i = 0; i < list.length; i++) {
+            const id = list[i].id;
+            if (typeof id === "number" && id > maxId && id < 100000)
+                maxId = id;
+        }
+        let temp = 100000 + maxId + 1;
+        const taken = id => list.some(workspace => workspace.id === id);
+        while (taken(temp))
+            temp++;
+        return temp;
+    }
+
+    // Swaps two existing workspace ids atomically through a temporary id.
+    // This changes the real Hyprland workspace numbering, so m~N keybindings
+    // follow the same order the strip displays. keepActiveId is the workspace
+    // id that contained the focused monitor's active content before the swap;
+    // it is mapped to its new id in the same eval so focus does not jump to
+    // the other swapped workspace.
+    function swapWorkspaceIds(firstId, secondId, keepActiveId) {
+        if (!Hyprland.usingLua)
+            return;
+        const first = Number(firstId);
+        const second = Number(secondId);
+        if (!first || !second || first === second)
+            return;
+
+        const temp = root.nextTemporaryWorkspaceId();
+        const calls = [
+            "hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                + first + "\", id = " + temp + " }))",
+            "hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                + second + "\", id = " + first + " }))",
+            "hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                + temp + "\", id = " + second + " }))"
+        ];
+
+        const keep = Number(keepActiveId);
+        if (keep === first)
+            calls.push("hl.dispatch(hl.dsp.focus({ workspace = \""
+                       + second + "\" }))");
+        else if (keep === second)
+            calls.push("hl.dispatch(hl.dsp.focus({ workspace = \""
+                       + first + "\" }))");
+
+        const code = "hl.config({ cursor = { no_warps = true } }); "
+                   + calls.join("; ");
+        Quickshell.execDetached(["hyprctl", "eval", code]);
+        root.protectCursor(900);
+        workspaceRefresh.restart();
+    }
+
+    // Moves a workspace to the end of the existing id range on its monitor.
+    // This is a rotation, not a rename to a new id: every id in the range is
+    // reused, so no workspace is created or destroyed and the workspace model
+    // stays stable. afterIds are the ascending ids following sourceId;
+    // lastId is afterIds[#afterIds]. finalActiveId is the id that will hold
+    // the focused window's workspace after the rotation.
+    function moveWorkspaceToEnd(sourceId, afterIds, lastId, finalActiveId) {
+        if (!Hyprland.usingLua)
+            return;
+        const source = Number(sourceId);
+        const last = Number(lastId);
+        if (!source || !last || source === last || !afterIds
+                || afterIds.length === 0)
+            return;
+
+        const temp = root.nextTemporaryWorkspaceId();
+        const calls = [
+            "hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                + source + "\", id = " + temp + " }))"
+        ];
+
+        let previous = source;
+        for (let i = 0; i < afterIds.length; i++) {
+            const id = Number(afterIds[i]);
+            if (!id)
+                continue;
+            calls.push("hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                       + id + "\", id = " + previous + " }))");
+            previous = id;
+        }
+        calls.push("hl.dispatch(hl.dsp.workspace.change_id({ workspace = \""
+                   + temp + "\", id = " + last + " }))");
+
+        if (Number(finalActiveId) > 0)
+            calls.push("hl.dispatch(hl.dsp.focus({ workspace = \""
+                       + Number(finalActiveId) + "\" }))");
+
+        const code = "hl.config({ cursor = { no_warps = true } }); "
+                   + calls.join("; ");
+        Quickshell.execDetached(["hyprctl", "eval", code]);
+        root.protectCursor(900);
+        workspaceRefresh.restart();
     }
 
     function windowCountFor(workspaceId) {

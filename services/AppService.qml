@@ -37,10 +37,10 @@ Singleton {
     }
 
     function runningWindowsFor(screen) {
-        const monitor = CompositorService.monitorFor(screen);
-        if (!monitor || !monitor.activeWorkspace)
+        const workspaceId = CompositorService.activeWorkspaceIdFor(screen);
+        if (workspaceId < 0)
             return [];
-        return windowsForWorkspace(screen, monitor.activeWorkspace.id);
+        return windowsForWorkspace(screen, workspaceId);
     }
 
     function windowsForWorkspace(screen, workspaceId) {
@@ -80,6 +80,10 @@ Singleton {
 
     function reorderWindow(screen, address, insertion) {
         CompositorService.reorderWindow(screen, address, insertion);
+    }
+
+    function swapWorkspaces(screen, firstId, secondId) {
+        CompositorService.swapWorkspaces(screen, firstId, secondId);
     }
 
     function launchSearch() {

@@ -186,8 +186,9 @@ z-порядок иконок не используются.
 `Metrics.workspaceDropStroke = 1.5`, `Metrics.workspaceDropDash = 2`.
 Компонент проверен отдельным native-тестом `tests/workspace-capsule/`.
 
-Drag включён в Ambient целиком: правый drag пространства меняет порядок записей
-для сессии, ghost 70 % вынесен в отдельную click-through overlay-поверхность
+Drag включён в Ambient целиком: правый drag пространства меняет местами
+реальные ID workspace в Hyprland, поэтому порядок в полосе и `m~N`-бинды
+совпадают; ghost 70 % вынесен в отдельную click-through overlay-поверхность
 160 × 40 (`forma-drag`, `ExclusionMode.Ignore`), поэтому поверхность бара
 остаётся 34 px и не размывает полный экран каждый кадр; цель получает
 пунктирное кольцо 16 px на точке или контур 26 px на активной капсуле. Левый

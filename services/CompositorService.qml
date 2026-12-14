@@ -101,6 +101,44 @@ Singleton {
         return monitor ? monitor.name : "";
     }
 
+    // Hyprland does not refresh monitor.activeWorkspace after an id rename
+    // (change_id), while toplevel workspace ids do update. Derive the active
+    // workspace of the monitor with the globally focused window from that
+    // window; otherwise fall back to the compositor's active workspace.
+    function focusedWindowWorkspaceId() {
+        root.workspaceRevision;
+        root.optimisticRevision;
+
+        const focused = HyprlandAdapter.normalizeAddress(
+                            HyprlandAdapter.activeWindowAddress);
+        if (focused.length === 0)
+            return -1;
+
+        const list = HyprlandAdapter.toplevels;
+        for (let i = 0; i < list.length; i++) {
+            if (root.normalizedAddressOf(list[i]) === focused)
+                return root.effectiveWorkspaceFor(list[i]);
+        }
+        return -1;
+    }
+
+    function activeWorkspaceIdFor(screen) {
+        const monitor = monitorFor(screen);
+        if (!monitor)
+            return -1;
+
+        const focusedWorkspace = root.focusedWindowWorkspaceId();
+        if (focusedWorkspace > 0) {
+            const onThisMonitor = HyprlandAdapter.workspaces.some(workspace =>
+                workspace.id === focusedWorkspace && workspace.monitor
+                && workspace.monitor.name === monitor.name);
+            if (onThisMonitor)
+                return focusedWorkspace;
+        }
+
+        return monitor.activeWorkspace ? monitor.activeWorkspace.id : -1;
+    }
+
     function workspacesFor(screen) {
         // Reading the revisions makes this binding update on workspace events.
         root.workspaceRevision;
@@ -111,7 +149,7 @@ Singleton {
             return [];
 
         const activeWorkspace = monitor.activeWorkspace;
-        const activeId = activeWorkspace ? activeWorkspace.id : 1;
+        const activeId = root.activeWorkspaceIdFor(screen);
         const monitorName = monitor.name;
         const onMonitor = HyprlandAdapter.workspaces.filter(workspace =>
             workspace.id > 0 && workspace.monitor
@@ -130,9 +168,16 @@ Singleton {
                 .filter(workspace => !occupied.has(workspace.id))
                 .map(workspace => workspace.id)
                 .sort((a, b) => a - b);
-            creationId = emptyIds.length > 0
-                ? emptyIds[0]
-                : Math.max(activeId, ...occupiedIds) + 1;
+            if (emptyIds.length > 0) {
+                creationId = emptyIds[0];
+            } else {
+                const usedIds = new Set(
+                    HyprlandAdapter.workspaces.map(workspace => workspace.id));
+                let nextId = Math.max(activeId, ...occupiedIds) + 1;
+                while (usedIds.has(nextId))
+                    nextId++;
+                creationId = nextId;
+            }
         }
 
         const ids = Array.from(new Set([...occupiedIds, creationId])).sort((a, b) => a - b);
@@ -158,10 +203,10 @@ Singleton {
     // by app group. Hidden windows have no meaningful position, so they follow
     // visible windows ordered by focus history.
     function runningWindowsFor(screen) {
-        const monitor = monitorFor(screen);
-        if (!monitor || !monitor.activeWorkspace)
+        const activeId = root.activeWorkspaceIdFor(screen);
+        if (activeId < 0)
             return [];
-        return windowsForWorkspace(screen, monitor.activeWorkspace.id);
+        return windowsForWorkspace(screen, activeId);
     }
 
     function windowsForWorkspace(screen, workspaceId) {
@@ -280,12 +325,77 @@ Singleton {
     // Moves a window to a new slot in the current spatial order. The order is
     // read from the same window list the bar renders, so the drop index always
     // means the same position the user saw under the pointer.
-    function reorderWindow(screen, address, insertion) {
-        const monitor = monitorFor(screen);
-        if (!monitor || !monitor.activeWorkspace)
+    // Reorders workspace entries on the given monitor. Dropping onto another
+    // real workspace exchanges their ids. Dropping onto the virtual empty slot
+    // rotates the source to the highest existing id on the monitor, which puts
+    // it just before that empty slot without creating or deleting any id.
+    // The focused window's content stays focused under its new id.
+    function swapWorkspaces(screen, firstId, secondId) {
+        const first = Number(firstId);
+        const second = Number(secondId);
+        if (!first || !second || first === second)
             return;
 
-        const workspaceId = monitor.activeWorkspace.id;
+        const monitor = monitorFor(screen);
+        if (!monitor)
+            return;
+        const monitorName = monitor.name;
+        const hasFirst = HyprlandAdapter.workspaces.some(workspace =>
+            workspace.id === first && workspace.monitor
+            && workspace.monitor.name === monitorName);
+        const hasSecond = HyprlandAdapter.workspaces.some(workspace =>
+            workspace.id === second && workspace.monitor
+            && workspace.monitor.name === monitorName);
+        if (!hasFirst)
+            return;
+
+        // Keep the focused window's workspace content focused. Hyprland keeps
+        // the active workspace id on change_id, which would otherwise show the
+        // other workspace after the drop.
+        const focusedAddress = HyprlandAdapter.activeWindowAddress;
+        let keepActive = -1;
+        if (focusedAddress.length > 0) {
+            if (windowsForWorkspace(screen, first)
+                    .some(window => window.address === focusedAddress))
+                keepActive = first;
+            else if (hasSecond && windowsForWorkspace(screen, second)
+                    .some(window => window.address === focusedAddress))
+                keepActive = second;
+        }
+
+        if (hasSecond) {
+            HyprlandAdapter.swapWorkspaceIds(first, second, keepActive);
+            return;
+        }
+
+        const workspaces = HyprlandAdapter.workspaces
+            .filter(workspace => workspace.monitor
+                && workspace.monitor.name === monitorName
+                && workspace.id > 0)
+            .sort((a, b) => a.id - b.id);
+        const fromIndex = workspaces.findIndex(workspace =>
+            workspace.id === first);
+        if (fromIndex < 0 || fromIndex === workspaces.length - 1)
+            return;
+
+        const after = workspaces.slice(fromIndex + 1).map(w => w.id);
+        const lastId = after[after.length - 1];
+        let finalActive = keepActive;
+        if (keepActive === first) {
+            finalActive = lastId;
+        } else {
+            const activeIndex = after.indexOf(keepActive);
+            if (activeIndex >= 0)
+                finalActive = activeIndex === 0 ? first : after[activeIndex - 1];
+        }
+
+        HyprlandAdapter.moveWorkspaceToEnd(first, after, lastId, finalActive);
+    }
+
+    function reorderWindow(screen, address, insertion) {
+        const workspaceId = root.activeWorkspaceIdFor(screen);
+        if (workspaceId < 0)
+            return;
         const list = windowsForWorkspace(screen, workspaceId);
         const source = HyprlandAdapter.normalizeAddress(address);
         let from = -1;
