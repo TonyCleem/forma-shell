@@ -254,22 +254,50 @@ Item {
             break;
 
         case "play":
-            poly(ctx, [8, 5.5, 18.5, 12, 8, 18.5], true, true);
+            ctx.beginPath();
+            ctx.moveTo(8.2, 5.6);
+            ctx.quadraticCurveTo(8.2, 4.6, 9.05, 5.1);
+            ctx.lineTo(19.7, 11.1);
+            ctx.quadraticCurveTo(20.6, 11.65, 19.7, 12.2);
+            ctx.lineTo(9.05, 18.9);
+            ctx.quadraticCurveTo(8.2, 19.4, 8.2, 18.4);
+            ctx.closePath();
+            ctx.fill();
             break;
 
         case "pause":
-            poly(ctx, [8, 6, 11, 6, 11, 18, 8, 18], true, true);
-            poly(ctx, [13, 6, 16, 6, 16, 18, 13, 18], true, true);
+            roundRect(ctx, 7.2, 5.5, 3.4, 13, 1.6);
+            ctx.fill();
+            roundRect(ctx, 13.4, 5.5, 3.4, 13, 1.6);
+            ctx.fill();
             break;
 
         case "previous":
-            line(ctx, 6, 6.5, 6, 17.5);
-            poly(ctx, [18, 6, 9, 12, 18, 18], true, true);
+            ctx.beginPath();
+            ctx.moveTo(19.4, 5.4);
+            ctx.quadraticCurveTo(19.4, 4.8, 18.8, 5.15);
+            ctx.lineTo(9.65, 11.0);
+            ctx.quadraticCurveTo(9.0, 11.6, 9.65, 12.2);
+            ctx.lineTo(18.8, 18.5);
+            ctx.quadraticCurveTo(19.4, 18.9, 19.4, 18.2);
+            ctx.closePath();
+            ctx.fill();
+            roundRect(ctx, 4.9, 5.4, 2.4, 13.2, 1.2);
+            ctx.fill();
             break;
 
         case "next":
-            line(ctx, 18, 6.5, 18, 17.5);
-            poly(ctx, [6, 6, 15, 12, 6, 18], true, true);
+            ctx.beginPath();
+            ctx.moveTo(4.6, 5.4);
+            ctx.quadraticCurveTo(4.6, 4.8, 5.2, 5.15);
+            ctx.lineTo(14.35, 11.0);
+            ctx.quadraticCurveTo(15.0, 11.6, 14.35, 12.2);
+            ctx.lineTo(5.2, 18.5);
+            ctx.quadraticCurveTo(4.6, 18.9, 4.6, 18.2);
+            ctx.closePath();
+            ctx.fill();
+            roundRect(ctx, 16.7, 5.4, 2.4, 13.2, 1.2);
+            ctx.fill();
             break;
 
         case "cpu":

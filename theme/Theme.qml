@@ -36,6 +36,10 @@ Singleton {
     readonly property color onPrimary: palette.onPrimary
     readonly property color secondary: palette.secondary
     readonly property color accent: palette.accent
+    // Quiet warm-yellow attention hue for workspace activity, like a soft
+    // lamp glow; distinct from the green primary, orange secondary and cyan
+    // accent while remaining inside the warm part of the palette.
+    readonly property color activity: palette.activity
     readonly property color outline: palette.outline
     readonly property color separator: palette.separator
     readonly property color success: palette.success
@@ -71,8 +75,16 @@ Singleton {
 
     // Workspace dots: inactive states are deliberately quieter than the
     // active Pure Halo, while remaining distinguishable by contrast.
-    readonly property real opacityWorkspaceOccupied: 0.30
+    // Occupied is slightly brighter than the original 0.30 so background
+    // workspaces remain legible without competing with the active capsule.
+    readonly property real opacityWorkspaceOccupied: 0.36
     readonly property real opacityWorkspaceEmpty: 0.10
+    // Activity glow around an inactive workspace dot: quiet warm-yellow halo,
+    // low peak opacity so it reads as a soft notification.
+    readonly property real opacityWorkspaceActivity: 0.50
+    // Critical telemetry halo: quiet red breathing glow; lower peak than the
+    // workspace halo so a sustained alert stays calm and does not steal focus.
+    readonly property real opacityTelemetryCritical: 0.40
 
     function withAlpha(color, alpha) {
         return Qt.rgba(color.r, color.g, color.b, alpha);

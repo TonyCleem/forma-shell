@@ -4,15 +4,19 @@ import qs.services
 import qs.components
 import qs.modules.bar.components
 
-// Three fixed arc gauges. Values are clamped to fixed geometry and detailed
-// readings appear only on hover.
+// Three compact circular gauges with values to the right of each gauge.
+// The left gauge is concentric with the capsule end cap: its 24 px box is
+// inset by (islandHeight - gaugeSize) / 2 = 4 px, so the gauge center
+// coincides with the capsule radius center. Metric widgets sit 4 px apart;
+// values occupy fixed-width slots, so only arc sweeps and digits change and
+// the bar and center group never move.
 SurfacePill {
     id: root
 
     property var barWindow: null
     property int hovered: -1
 
-    horizontalPadding: Metrics.gaugePadding
+    horizontalPadding: Metrics.gaugeInset
 
     readonly property real temperatureFraction: {
         const value = TelemetryService.temperature;
@@ -31,71 +35,71 @@ SurfacePill {
         return "";
     }
 
+    readonly property bool anyCritical: TelemetryService.cpuCritical
+                                       || TelemetryService.ramCritical
+                                       || TelemetryService.temperatureCritical
+    // One shared breathing phase: all critical metrics pulse together, and
+    // no animation ticks while the capsule is calm.
+    property real criticalPhase: 0
+
+    NumberAnimation {
+        target: root
+        property: "criticalPhase"
+        from: 0
+        to: 1
+        duration: Motion.telemetryCriticalCycle
+        loops: Animation.Infinite
+        running: !Motion.reduceMotion && root.anyCritical
+    }
+
     Row {
         height: Metrics.islandHeight
-        spacing: Metrics.gaugeGap
+        spacing: Metrics.gaugeMetricGap
 
-        Item {
-            id: cpuCell
-            width: Metrics.gaugeSize
-            height: Metrics.islandHeight
-
-            RingGauge {
-                anchors.centerIn: parent
-                value: TelemetryService.cpuUsage
-                accent: Theme.primary
-                iconColor: Theme.primary
-                icon: "cpu"
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                onEntered: root.hovered = 0
-                onExited: if (root.hovered === 0) root.hovered = -1
-            }
+        TelemetryMetric {
+            value: TelemetryService.cpuUsage
+            accent: Theme.primary
+            iconColor: Theme.primary
+            icon: "cpu"
+            valueText: TelemetryService.cpuValueText
+            available: TelemetryService.cpuReady
+            critical: TelemetryService.cpuCritical
+            criticalPhase: root.criticalPhase
+            valueWidth: Metrics.gaugeCpuValueWidth
+            slotIndex: 0
+            onHovered: root.hovered = slotIndex
+            onUnhovered: if (root.hovered === slotIndex) root.hovered = -1
         }
 
-        Item {
-            id: ramCell
-            width: Metrics.gaugeSize
-            height: Metrics.islandHeight
-
-            RingGauge {
-                anchors.centerIn: parent
-                value: TelemetryService.ramUsage
-                accent: Theme.foreground
-                iconColor: Theme.foreground
-                icon: "ram"
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                onEntered: root.hovered = 1
-                onExited: if (root.hovered === 1) root.hovered = -1
-            }
+        TelemetryMetric {
+            value: TelemetryService.ramUsage
+            accent: Theme.foreground
+            iconColor: Theme.foreground
+            icon: "ram"
+            valueText: TelemetryService.memoryValueText
+            available: TelemetryService.ramReady
+            critical: TelemetryService.ramCritical
+            criticalPhase: root.criticalPhase
+            valueWidth: Metrics.gaugeMemoryValueWidth
+            slotIndex: 1
+            onHovered: root.hovered = slotIndex
+            onUnhovered: if (root.hovered === slotIndex) root.hovered = -1
         }
 
-        Item {
-            id: tempCell
-            width: Metrics.gaugeSize
-            height: Metrics.islandHeight
-
-            RingGauge {
-                anchors.centerIn: parent
-                value: root.temperatureFraction
-                accent: Theme.secondary
-                iconColor: Theme.secondary
-                icon: "thermometer"
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                onEntered: root.hovered = 2
-                onExited: if (root.hovered === 2) root.hovered = -1
-            }
+        TelemetryMetric {
+            value: root.temperatureFraction
+            accent: Theme.secondary
+            iconColor: Theme.secondary
+            icon: "thermometer"
+            valueText: TelemetryService.temperatureValueText
+            available: TelemetryService.temperatureReady
+            critical: TelemetryService.temperatureCritical
+            criticalPhase: root.criticalPhase
+            valueWidth: Metrics.gaugeTemperatureValueWidth
+            trailingInset: Metrics.gaugeTextInset - Metrics.gaugeInset
+            slotIndex: 2
+            onHovered: root.hovered = slotIndex
+            onUnhovered: if (root.hovered === slotIndex) root.hovered = -1
         }
     }
 

@@ -10,6 +10,8 @@ modules/bar/
 ├── Bar.qml
 ├── components/
 │   ├── RingGauge.qml
+│   ├── TelemetryMetric.qml
+│   ├── TelemetryCriticalGlow.qml
 │   ├── CenterGroup.qml
 │   └── AmbientWindowStrip.qml
 └── widgets/
@@ -26,6 +28,7 @@ components/
 ├── SurfacePill.qml
 ├── IconButton.qml
 ├── CircleButton.qml
+├── SoftHalo.qml
 └── Tooltip.qml
 utils/
 └── AmbientLayout.js
@@ -51,7 +54,7 @@ config/{Appearance,ShellConfig}.qml
 - Левая и правая секции anchored к краям; CenterGroup вычисляет доступную область по фактическим `leftSection.x + width` и `rightSection.x`, а не по фиксированному полю или процентам экрана.
 - Внутри области зазор 6 px; safe gap до боковых секций — 8 px. Ambient-капсула центрируется как единый блок в доступной области и ограничивается её границами.
 - Все острова высотой 32 px, радиус 16; иконки интерфейса 15, приложений в Ambient — 18; кнопки 32/26.
-- Медиа: 168 px, обложка 26; кнопки 17 px с зазором 2 px. В compact-режиме (`tiny`) ширина 132 px, заголовок сокращается.
+- Медиа: 168 px (compact 132), круглая обложка 20 × 20 (R10) в круглой прогресс-рамке 26 × 26 (outer R13, stroke 2), заголовок 78 (compact 42), три кнопки по 16 px без зазора с hover-диском 18 px. Прогресс-рамка заполняется от 12 часов по часовой по данным MPRIS Position/Length; геометрия и слоты фиксированы.
 - Ambient: число видимых окон не фиксировано. Капсула расширяется до естественной ширины всех окон, пока это помещается до safe gap соседних секций. На доступной границе включается Content Peek: содержимое обрезается по скруглённой внутренней капсуле, на скрытых краях видны половины соседних иконок. Стрелок и зарезервированных зон нет; wheel/тачпад и смена фокуса сохраняются.
 
 ## Границы ответственности
@@ -72,7 +75,7 @@ config/{Appearance,ShellConfig}.qml
 | `TelemetryService` | `/proc/stat`, `/proc/meminfo`, `thermal_zone0/temp` | Timer 2 s + FileView.reload | CPU/RAM/температура, детали hover, NaN/unavailable |
 | `WeatherService` | `curl` + `wttr.in`, город из `/etc/localtime` | старт + 900 s | температура, код условия, location, stale/unavailable |
 | `SystemService` | NetworkManager, BlueZ, PipeWire, UPower, sysfs | событийно + FileView watch | сеть, Bluetooth, громкость/mute, яркость, батарея/заряд |
-| `MediaService` | MPRIS | событийно | player, title, artist, artUrl, playback, can* |
+| `MediaService` | MPRIS + локальный 250 ms таймер позиции | событийно; таймер только при воспроизведении | player, title, artist, artUrl, playback, can*, `trackPosition`, `trackLength`, `progress` |
 | `NotificationService` | `NotificationServer` | событийно | tracked count, DND; IPC `forma.notifications` |
 | `CompositorService` | `HyprlandAdapter` | workspace и window events + refresh | 5-слотовое окно, occupied/active, окна активного workspace с пространственным порядком |
 | `AppService` | `DesktopEntries`, `IconResolver` | по смене набора окон | одно окно = один entry: address, app id/class, title, icon URL; focused address |
@@ -92,6 +95,30 @@ config/{Appearance,ShellConfig}.qml
 6. При отсутствии окон/на очень узкой панели остаётся компактная группа workspace + Search.
 
 Adaptive Anchor не анимирует `x` отдельно: позиция группы пересчитывается от фактической ширины каждый кадр. Ширина и позиции слотов используют `ambientExpand` — 280 ms, `Easing.OutCubic`, поэтому группа остаётся центрированной без отставания и выбросов за границы.
+
+## Media
+
+- Капсула `SurfacePill` 168 × 32 (compact 132 × 32), radius 16, border 1, `horizontalPadding = mediaFrameInset = 3`.
+- Слот обложки 26 × 32; круглая прогресс-рамка `Canvas` 26 × 26 (`mediaRingSize`), `stroke = 2`, outer R13; круглая обложка 20 × 20 (`mediaCover`, R10) центрирована в рамке. Концентричность: `ringRadius = coverRadius + coverInset` (13 = 10 + 3); R капсулы 16 − R рамки 13 = 3 = border 1 + видимый зазор 2; внутренний край штриха R11 и обложка R10 дают зазор 1 px.
+- Прогресс-рамка рисует полную окружность трека `foreground × opacityTrack` и дугу `Theme.primary` от 12 часов по часовой; `progress = clamp(trackPosition / trackLength, 0, 1)`. Позиция синхронизируется по `positionChanged` / `trackChanged` / смене плеера, а во время воспроизведения продвигается таймером 250 ms; при 0 %/без плеера остаётся только трек.
+- Обложка: fallback — круг 20 × 20 с градиентом `accent → primary` и иконкой `music` 11 px; artwork обрезается `ClippingWrapperRectangle` по радиусу 10.
+- Заголовок: gap 8 от рамки, ширина 78 (compact 42), 12 px medium, elide справа; короткий заголовок выравнивается влево, обрезанный центрируется в слоте (видимый зазор до первого глифа ≈8 px, до рамки ≈10 px); вертикально центрирован.
+- Кнопки: `mediaControl = 16`, `mediaControlGap = 0`, три ячейки 48 px; `hover`/`pressed` диск 18 px radius 9 концентричен ячейке; иконки 15 px. Сумма строки: `2*3 + 26 + 8 + 78 + 2 + 48 = 168` (compact `... + 42 + 2 + 48 = 132`), поэтому левый inset рамки и правый inset кнопок равны 3.
+- Глифы `play` / `pause` / `previous` / `next` в `components/Icon.qml` перерисованы как заполненные скруглённые формы с оптическим центрированием; hover — `Theme.primary`, disabled — `foregroundMuted × opacityDisabled`.
+
+## Telemetry
+
+- Одна капсула `SurfacePill` 32/radius 16/border 1; три `TelemetryMetric` в `Row` с шагом 4.
+- Каждая метрика: `RingGauge` 24 (видимое кольцо 22, outer R 11, stroke 2.0, иконка 12, полный круговой track с 12 часов по часовой, round caps) + фиксированный слот значения справа (`gaugeValueGap = 4`).
+- `horizontalPadding = gaugeInset = (32 − 24) / 2 = 4`: центр первого кольца (16, 16) совпадает с центром левого торца капсулы; видимый зазор до border одинаков со всех сторон = 4 px (R капсулы 16 − R кольца 11 = 5 = border 1 + зазор 4).
+- Справа: trailing spacer 4 + inset 4 = текстовый inset 8, как у TimeWeather; фактический правый зазор для `53°` ≈ 12 px, для `100°` ≈ 6 px без выхода за капсулу.
+- Слоты: CPU 28, RAM 42, Temp 22; `tnum`, Open Sans 11 medium, `Theme.foreground`; недоступность — `—` цветом `foregroundMuted`.
+- Значения: `TelemetryService.cpuValueText` (`27%`), `memoryValueText` (`8.8 GB`, использованная память), `temperatureValueText` (`53°`); подробные строки остаются для tooltip. Значения не двигают панель и центр: ширина капсулы фиксирована 196 px при любых показаниях.
+- Hover применяется к целой метрике (кольцо + значение), tooltip прежний.
+- Форма кольца ориентирована на PhoneBox / референсный лист: полный круг track, дуга от 12 часов по часовой, round caps, толщина 2.0 ≈ 9 % видимого диаметра 22.
+- Критическое состояние: `TelemetryService` отдаёт `cpuCritical` / `ramCritical` / `temperatureCritical` по порогам 90 % / 90 % / 90 °C (только для готовых сенсоров). У критической метрики accent, iconColor и значение становятся `Theme.error`, а вокруг кольца появляется `TelemetryCriticalGlow`.
+- `TelemetryCriticalGlow`: `SoftHalo` в режиме hollow, 30 × 30 px по центру кольца, inner R = `gaugeVisibleRadius` 11, outer R = `telemetryCriticalGlowRadius` 15; пиковая прозрачность `Theme.opacityTelemetryCritical` 0.40. Ореол — overlay: ширина капсулы 196 px, слоты и центры колец не меняются.
+- Критическое мигание: одна общая `criticalPhase` в `Telemetry.qml` (`Motion.telemetryCriticalCycle` 2800 ms, `running: !reduceMotion && anyCritical`), дыхание `0.5 * (1 - cos(2π * phase))`; присутствие ореола плавно входит/уходит за `Motion.telemetryCriticalFade` 600 ms (`OutCubic`). При `reduceMotion` фаза не запускается, ореол статичен. `SoftHalo.qml` общий с `WorkspaceActivityGlow`.
 
 ## Ambient Workspaces
 
@@ -213,6 +240,9 @@ end)
 14. Фокус окна и переключение workspace сохраняют абсолютную позицию курсора: `cursor:no_warps` включается на время focus; проверено через точный путь `AppService → CompositorService → HyprlandAdapter`.
 15. Wheel/touchpad: события `angleDelta` (80/120) и `pixelDelta` проверены через `wlr-virtual-pointer`; одно действие на непрерывный жест.
 16. Adaptive Anchor: ширина Ambient и Search пересчитываются от фактических границ секций; число видимых окон и Content Peek пересчитываются по доступной ширине.
+17. Telemetry: капсула 196 × 32 на HDMI scale 1 (x 169–364, y 7–38), левое кольцо центрировано в (185, 23) = центре левого торца, видимое кольцо 22 px, зазор 4 px слева/сверху/снизу; центры колец 185 / 245 / 319, значения `3%` / `7.7 GB` / `52°` (и предельные `100%` / `15.9 GB` / `100°`, и недоступные `—`) помещаются в фиксированные слоты без сдвига капсулы и без наложения; правый зазор текста ≈ 12 px (как у TimeWeather). Скриншот: `docs/screenshots/telemetry-values.png`.
+18. Media: капсула 168 × 32 на HDMI scale 1; круглая обложка 20 × 20 (R10) и круглая рамка 26 × 26 (outer R13, stroke 2) с центрами на (16, 16), концентричны торцу капсулы (видимый зазор 2 px); трек и прогресс проверены при 0 / 50 / 100 % — заполнение идёт от 12 часов по часовой, при 0 % виден только трек; живые данные MPRIS обновляют `progress` без сдвига геометрии. Заголовок: ink `1555–1627`, первый глиф кнопок `1636–1644` — видимый промежуток 8 px; кнопки: три ячейки 16 px (центры 16 px), промежутки между глифами по 8 px, правый inset 3 px; все глифы проверены включёнными и disabled. Скриншот: `docs/screenshots/media-progress.png`.
+19. Telemetry critical (лабораторные значения; CPU 97 %, RAM 93 % / 13.8 GB, температура 96 °C): пороги срабатывают раздельно и вместе; у критичной метрики красные кольцо/иконка/значение и мягкий ореол 30 × 30 px вокруг видимого кольца внутри капсулы; геометрия капсулы 196 × 32, слоты и центры колец не меняются. Полный цикл дыхания 2800 ms: красный excess в кольцевой полосе плавно 0 → пик → 0 без скачков; все три критические метрики синхронны. При `reduceMotion = true` два кадра с интервалом 1 s совпадают (mean diff 0.0), ореол статичен. Скриншот: `docs/screenshots/telemetry-critical.png`. Общий `SoftHalo` проверен отдельно на `WorkspaceActivityGlow` (жёлтый ореол вокруг точки).
 
 Не проверено фактически:
 

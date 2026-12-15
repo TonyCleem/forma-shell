@@ -154,8 +154,11 @@ Singleton {
         const onMonitor = HyprlandAdapter.workspaces.filter(workspace =>
             workspace.id > 0 && workspace.monitor
             && workspace.monitor.name === monitorName);
+        const counts = {};
+        for (let i = 0; i < onMonitor.length; i++)
+            counts[onMonitor[i].id] = root.windowCountFor(onMonitor[i].id);
         const occupiedIds = onMonitor
-            .filter(workspace => root.windowCountFor(workspace.id) > 0)
+            .filter(workspace => counts[workspace.id] > 0)
             .map(workspace => workspace.id)
             .sort((a, b) => a - b);
         const occupied = new Set(occupiedIds);
@@ -188,6 +191,7 @@ Singleton {
                 name: workspace ? workspace.name : String(id),
                 exists: workspace !== undefined,
                 occupied: occupied.has(id),
+                windowCount: counts[id] || 0,
                 active: id === activeId,
                 focused: id === activeId && monitor.focused
             };

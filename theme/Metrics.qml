@@ -36,11 +36,34 @@ Singleton {
     readonly property int weatherIconSize: 14
     readonly property int temperatureWidth: 26
 
-    // Telemetry
-    readonly property int gaugeSize: 28
-    readonly property real gaugeStroke: 2.2
-    readonly property int gaugeGap: 5
-    readonly property int gaugePadding: 6
+    // Telemetry. A circular gauge at the capsule end is concentric with the
+    // end cap: its 24 px box sits at (islandHeight - gaugeSize) / 2 = 4 px
+    // from the capsule edge, so the gauge center (16 px) equals the capsule
+    // end-cap center. The visible ring is 22 px (11 px outer radius) inside
+    // the 24 px box; capsule R16 - ring R11 = 5 = border 1 + visible gap 4,
+    // equal on all sides. The ring is a full circle with a 2 px stroke and
+    // round caps, matching the compact dial form of the reference.
+    readonly property int gaugeSize: 24
+    readonly property real gaugeStroke: 2.0
+    readonly property real gaugeCanvasInset: 1
+    readonly property real gaugeVisibleRadius: gaugeSize / 2 - gaugeCanvasInset
+    readonly property int gaugeInset: (islandHeight - gaugeSize) / 2
+    readonly property int gaugeIconSize: 12
+    readonly property int gaugeValueGap: 4
+    readonly property int gaugeMetricGap: 4
+    // Text sits 8 px from the outer capsule edge (matching TimeWeather);
+    // the trailing spacer inside the content is textInset - inset = 4 px.
+    readonly property int gaugeTextInset: 8
+    // Fixed value slots: values never move the bar or the center group.
+    readonly property int gaugeCpuValueWidth: 28
+    readonly property int gaugeMemoryValueWidth: 42
+    readonly property int gaugeTemperatureValueWidth: 22
+
+    // Critical telemetry halo: same soft radial band as the workspace
+    // activity glow, around the visible 22 px gauge ring. Outer radius 15
+    // (30 px box) keeps the glow inside the 32 px capsule border.
+    readonly property real telemetryCriticalGlowRadius: 15
+    readonly property int telemetryCriticalGlowSize: telemetryCriticalGlowRadius * 2
 
     // Ambient workspaces + windows capsule.
     // Five geometry parameters are the single source of truth for the outer
@@ -77,11 +100,43 @@ Singleton {
     // Pure Halo: a compact solid neutral disc around the active empty dot.
     readonly property int ambientHaloSize: 16
 
-    // Media
+    // Workspace activity glow. Outer circumference equals Pure Halo; the
+    // luminous band thickness is the glow intensity at peak.
+    readonly property int workspaceActivityGlowSize: ambientHaloSize
+    readonly property real workspaceActivityGlowThickness:
+        (workspaceActivityGlowSize - dotSize) / 2
+
+    // Media capsule. Fixed width 168 (compact 132), height 32.
+    // The cover is a 20 px circle (radius 10) inside a 26 px circular
+    // progress ring (outer radius 13, stroke 2). The ring is concentric with
+    // the cover (13 = 10 + 3) and with the capsule left end cap:
+    // capsule R16 - ring R13 = 3 = border 1 + visible gap 2.
+    // The ring box sits at frameInset 3; its center (16, 16) coincides with
+    // the capsule end-cap center.
     readonly property int mediaWidth: 168
     readonly property int mediaCompactWidth: 132
-    readonly property int mediaCover: 26
-    readonly property int mediaControl: 17
+    readonly property int mediaRingSize: 26
+    readonly property int mediaRingStroke: 2
+    readonly property int mediaCover: 20
+    readonly property int mediaCoverRadius: 10
+    readonly property int mediaCoverInset: (mediaRingSize - mediaCover) / 2
+    readonly property int mediaRingRadius: mediaCoverRadius + mediaCoverInset
+    readonly property int mediaFrameInset: (islandHeight - mediaRingSize) / 2
+    readonly property int mediaCoverIcon: 11
+    // 3 * 16 cells sit compactly (16 px center-to-center). Gaps are optical:
+    // 2*3 + 26 + 8 + 78 + 2 + 48 = 168 (compact title 42 -> 132).
+    // Truncated titles center inside their slot so their visible gaps to the
+    // ring (~10 px) and first control glyph (~8 px) stay close to the ~8 px
+    // visual gap between the control glyphs; short titles stay left-aligned.
+    readonly property int mediaTitleGap: 8
+    readonly property int mediaTitleWidth: 78
+    readonly property int mediaTitleCompactWidth: 42
+    readonly property int mediaTitleControlGap: 2
+    readonly property int mediaControl: 16
+    readonly property int mediaControlGap: 0
+    readonly property int mediaControlBacking: 18
+    readonly property int mediaControlRadius: mediaControlBacking / 2
+    readonly property int mediaControlIcon: 15
 
     // System indicators
     readonly property int systemCell: 16

@@ -25,9 +25,34 @@ Singleton {
                                                 ? "Unavailable"
                                                 : Math.round(temperature) + " °C"
 
+    // Compact values shown in the bar next to each gauge. Units live in the
+    // same fixed slot as the number so updates never change layout.
+    readonly property string cpuValueText: _cpuReady
+                                           ? Math.round(cpuUsage * 100) + "%"
+                                           : "—"
+    readonly property string memoryValueText: _ramReady
+                                              ? memoryUsedGb.toFixed(1) + " GB"
+                                              : "—"
+    readonly property string temperatureValueText: !isNaN(temperature)
+                                                   ? Math.round(temperature) + "°"
+                                                   : "—"
+
     readonly property bool cpuReady: _cpuReady
     readonly property bool ramReady: _ramReady
     readonly property bool temperatureReady: !isNaN(temperature)
+
+    // Critical thresholds for the soft red alert in the bar. Only a ready
+    // metric can be critical, so unavailable sensors stay neutral.
+    readonly property real cpuCriticalThreshold: 0.90
+    readonly property real ramCriticalThreshold: 0.90
+    readonly property real temperatureCriticalThreshold: 90
+    readonly property bool cpuCritical: _cpuReady
+                                        && _cpuUsage >= cpuCriticalThreshold
+    readonly property bool ramCritical: _ramReady
+                                        && _ramUsage >= ramCriticalThreshold
+    readonly property bool temperatureCritical: !isNaN(_temperature)
+                                                && _temperature
+                                                   >= temperatureCriticalThreshold
 
     property real _cpuUsage: 0
     property real _ramUsage: 0

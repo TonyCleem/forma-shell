@@ -17,7 +17,7 @@ Crosswalk from the supplied visual reference and the subsequent corrections to t
 | ring track, separators | separator | `Theme.separator` | — | 8% white dark, 8% black light | mapped |
 | battery healthy | success | `Theme.success` | — | opaque | mapped |
 | battery low | warning | `Theme.warning` | — | opaque | mapped |
-| battery critical | error | `Theme.error` | — | opaque | mapped |
+| battery critical / telemetry critical | error | `Theme.error` | — | opaque; also critical gauge accent, icon and value | mapped |
 | `01:20` | display type | `Typography.displaySize` (16) / semibold | — | QML font pixelSize 16 | mapped |
 | `Sun 13`, `−5°` | body type | `Typography.bodySize` (11) / medium | — | QML font pixelSize 11 | mapped |
 | media title | title type | `Typography.titleSize` (12) / medium | — | QML font pixelSize 12 | mapped |
@@ -60,9 +60,17 @@ Crosswalk from the supplied visual reference and the subsequent corrections to t
 | Ambient expansion | motion | `Motion.ambientExpand` 280 ms, OutCubic | — | slot/nested width | new correction |
 | Ambient focus | motion | `Motion.ambientFocus` 260 ms, OutCubic | — | active window backing / window strip | pure halo |
 | Ambient fade | motion | `Motion.ambientFade` 180 ms | — | halo, dots, icons, shell, content reveal | pure halo |
+| telemetry capsule | layout | `Metrics.gaugeSize` (24), `gaugeInset` (4), `gaugeIconSize` (12), `Metrics.islandHeight` (32) | — | concentric left ring: capsule R16 = ring outer R11 + inset 5 (border 1 + visible gap 4); visible ring 22, stroke 2.0, full circle from 12 o'clock, round caps | new correction |
+| telemetry metric value | layout | `Metrics.gaugeValueGap` (4), `gaugeMetricGap` (4), `gaugeTextInset` (8) | — | fixed slots CPU 28 / RAM 42 / Temp 22; value right of each gauge; 4 px between metrics | new correction |
+| telemetry value typography | typography | `Typography.bodySize` (11) / medium / `tnum` | — | `Theme.foreground`; unavailable `Theme.foregroundMuted` | new correction |
+| telemetry critical thresholds | state | `TelemetryService.cpuCriticalThreshold` 0.90, `ramCriticalThreshold` 0.90, `temperatureCriticalThreshold` 90 °C | — | ready sensors only; red accent + breathing halo | new correction |
+| telemetry critical halo | glow | `Theme.opacityTelemetryCritical` (0.40), `Metrics.telemetryCriticalGlowRadius` (15), `SoftHalo` hollow | — | 30 × 30 overlay centered on the gauge, inner R 11 → outer R 15, inside the 32 px capsule | new correction |
+| telemetry critical motion | motion | `Motion.telemetryCriticalCycle` 2800 ms, `Motion.telemetryCriticalFade` 600 ms | — | shared cosine breath; `reduceMotion` steady halo | new correction |
 | media compact | responsive | `Metrics.mediaCompactWidth` (132) | — | title shortened at tiny | new correction |
-| media buttons closer | media | `Metrics.mediaControl` (17), spacing 2 | — | logical px | new correction |
-| cover circle | media | `Metrics.mediaCover` (26) | — | logical px | compact correction |
+| media buttons closer | media | `Metrics.mediaControl` (16), `mediaControlGap` (0), `mediaControlBacking` (18), `mediaControlIcon` (15) | — | three 16 px cells, 18 px hover disc, filled rounded glyphs | media correction |
+| cover circle + frame | media | `Metrics.mediaCover` (20), `mediaCoverRadius` (10), `mediaRingSize` (26), `mediaRingRadius` (13), `mediaRingStroke` (2) | — | circular cover inside concentric circular progress ring; 13 = 10 + 3; capsule R16 − ring R13 = 3 | media correction |
+| media progress ring | media | `MediaService.trackPosition` / `trackLength` / `progress` | `Theme.primary` on `foreground × opacityTrack` | circular track + 12 o'clock clockwise fill, round caps; 250 ms local tick while playing | media correction |
+| media title slot | layout | `Metrics.mediaTitleGap` (8), `mediaTitleWidth` (78), `mediaTitleCompactWidth` (42), `mediaTitleControlGap` (2) | — | sum 2*3 + 26 + 8 + 78 + 2 + 48 = 168; compact 132; truncated title centered in slot | media correction |
 | motion | hover | `Motion.fast` (120 ms) | — | QML animation | mapped |
 | blur | layer rule | Hyprland `blur=true`, `ignore_alpha=0.1` | — | compositor-native | implemented |
 

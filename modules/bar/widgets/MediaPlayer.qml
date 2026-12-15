@@ -14,7 +14,7 @@ SurfacePill {
     property bool compact: false
 
     implicitWidth: compact ? Metrics.mediaCompactWidth : Metrics.mediaWidth
-    horizontalPadding: 6
+    horizontalPadding: Metrics.mediaFrameInset
     contentHeight: Metrics.islandHeight
 
     component ControlButton: Item {
@@ -29,9 +29,9 @@ SurfacePill {
 
         Rectangle {
             anchors.centerIn: parent
-            width: 18
-            height: 22
-            radius: 6
+            width: Metrics.mediaControlBacking
+            height: width
+            radius: Metrics.mediaControlRadius
             color: pointer.pressed
                    ? Theme.surfacePressed
                    : (pointer.containsMouse && control.usable ? Theme.surfaceHover : "transparent")
@@ -47,7 +47,7 @@ SurfacePill {
         Icon {
             anchors.centerIn: parent
             name: control.glyph
-            size: 14
+            size: Metrics.mediaControlIcon
             color: control.usable
                    ? (pointer.containsMouse ? Theme.primary : Theme.foreground)
                    : Theme.withAlpha(Theme.foregroundMuted, Theme.opacityDisabled)
@@ -70,17 +70,73 @@ SurfacePill {
         spacing: 0
 
         Item {
-            width: Metrics.mediaCover
+            width: Metrics.mediaRingSize
             height: Metrics.islandHeight
 
+            // Circular progress ring around the circular cover. Track is a
+            // full circle; accent fills clockwise from 12 o'clock.
+            Canvas {
+                id: progressRing
+                anchors.centerIn: parent
+                implicitWidth: Metrics.mediaRingSize
+                implicitHeight: implicitWidth
+                width: implicitWidth
+                height: implicitHeight
+                antialiasing: true
+                renderStrategy: Canvas.Cooperative
+
+                property real progress: MediaService.progress
+                property color color: Theme.primary
+                property color trackColor: Theme.withAlpha(Theme.foreground, Theme.opacityTrack)
+
+                onProgressChanged: requestPaint()
+                onColorChanged: requestPaint()
+                onTrackColorChanged: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+
+                    const s = Math.min(width, height);
+                    if (s <= 0)
+                        return;
+
+                    const stroke = Metrics.mediaRingStroke;
+                    const center = s / 2;
+                    const radius = Metrics.mediaRingRadius - stroke / 2;
+                    const start = -Math.PI / 2;
+                    const sweep = Math.PI * 2;
+
+                    ctx.lineWidth = stroke;
+                    ctx.lineCap = "round";
+
+                    ctx.beginPath();
+                    ctx.strokeStyle = progressRing.trackColor;
+                    ctx.arc(center, center, radius, 0, sweep);
+                    ctx.stroke();
+
+                    const clamped = Math.max(0, Math.min(1, progressRing.progress));
+                    if (clamped > 0.002) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = progressRing.color;
+                        ctx.arc(center, center, radius, start, start + sweep * clamped);
+                        ctx.stroke();
+                    }
+                }
+
+                Component.onCompleted: requestPaint()
+            }
+
             Item {
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: parent
                 width: Metrics.mediaCover
                 height: Metrics.mediaCover
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: width / 2
+                    radius: Metrics.mediaCoverRadius
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: Theme.withAlpha(Theme.accent, Theme.opacityStrong) }
                         GradientStop { position: 1.0; color: Theme.withAlpha(Theme.primary, Theme.opacityMedium) }
@@ -89,14 +145,14 @@ SurfacePill {
                     Icon {
                         anchors.centerIn: parent
                         name: "music"
-                        size: 12
+                        size: Metrics.mediaCoverIcon
                         color: Theme.withAlpha(Theme.onPrimary, Theme.opacityStrong)
                     }
                 }
 
                 ClippingWrapperRectangle {
                     anchors.fill: parent
-                    radius: width / 2
+                    radius: Metrics.mediaCoverRadius
                     color: "transparent"
                     visible: coverImage.status === Image.Ready
 
@@ -111,25 +167,17 @@ SurfacePill {
                         sourceSize.height: 60
                     }
                 }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: Metrics.borderWidth
-                    border.color: Theme.withAlpha(Theme.primary, MediaService.hasPlayer ? Theme.opacityBorder : Theme.opacityFaint)
-                }
             }
         }
 
         Item {
-            width: 7
+            width: Metrics.mediaTitleGap
             height: 1
         }
 
         Text {
             id: titleText
-            width: root.compact ? 32 : 68
+            width: root.compact ? Metrics.mediaTitleCompactWidth : Metrics.mediaTitleWidth
             height: Metrics.islandHeight
             text: MediaService.hasPlayer && MediaService.title.length > 0
                   ? MediaService.title
@@ -139,7 +187,8 @@ SurfacePill {
             font.pixelSize: Typography.titleSize
             font.weight: Typography.medium
             verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignLeft
+            horizontalAlignment: titleText.truncated ? Text.AlignHCenter
+                                                     : Text.AlignLeft
             elide: Text.ElideRight
             textFormat: Text.PlainText
 
@@ -150,10 +199,15 @@ SurfacePill {
             }
         }
 
+        Item {
+            width: Metrics.mediaTitleControlGap
+            height: 1
+        }
+
         Row {
-            width: Metrics.mediaControl * 3 + 2 * 2
+            width: Metrics.mediaControl * 3 + Metrics.mediaControlGap * 2
             height: Metrics.islandHeight
-            spacing: 2
+            spacing: Metrics.mediaControlGap
 
             ControlButton {
                 glyph: "previous"

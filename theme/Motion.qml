@@ -25,6 +25,17 @@ Singleton {
     readonly property int ambientFade: 180
     readonly property int ambientEasing: Easing.OutCubic
 
+    // Workspace activity glow: a short warm-up followed by a long afterglow.
+    readonly property int workspaceActivityRise: 260
+    readonly property int workspaceActivityFall: 900
+    readonly property int workspaceActivityRiseEasing: Easing.InOutCubic
+    readonly property int workspaceActivityFallEasing: Easing.OutCubic
+
+    // Critical telemetry glow: slow cosine breath (rise+fall = 2.8 s) and a
+    // soft presence fade on enter/leave; reduced motion keeps a steady halo.
+    readonly property int telemetryCriticalCycle: 2800
+    readonly property int telemetryCriticalFade: 600
+
     readonly property int easeOut: Easing.OutCubic
     readonly property int easeInOut: Easing.InOutCubic
     readonly property int easeStandard: Easing.OutQuart

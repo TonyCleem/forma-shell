@@ -34,20 +34,23 @@ Item {
             ctx.clearRect(0, 0, width, height);
 
             const center = size / 2;
-            const radius = center - Metrics.gaugeStroke / 2 - 1;
-            const start = Math.PI * 0.75;
-            const sweep = Math.PI * 1.5;
+            const radius = center - Metrics.gaugeStroke / 2
+                         - Metrics.gaugeCanvasInset;
+            // Full circular track starting at 12 o'clock, clockwise; round
+            // caps keep every intermediate arc value a clean pill end.
+            const start = -Math.PI / 2;
+            const sweep = Math.PI * 2;
 
             ctx.lineWidth = Metrics.gaugeStroke;
             ctx.lineCap = "round";
 
             ctx.beginPath();
             ctx.strokeStyle = root.trackColor;
-            ctx.arc(center, center, radius, start, start + sweep);
+            ctx.arc(center, center, radius, 0, sweep);
             ctx.stroke();
 
             const clamped = Math.max(0, Math.min(1, root.value));
-            if (clamped > 0.015) {
+            if (clamped > 0.01) {
                 ctx.beginPath();
                 ctx.strokeStyle = root.accent;
                 ctx.arc(center, center, radius, start, start + sweep * clamped);
@@ -59,7 +62,7 @@ Item {
     Icon {
         anchors.centerIn: parent
         name: root.icon
-        size: 13
+        size: Metrics.gaugeIconSize
         color: root.iconColor
     }
 }

@@ -21,6 +21,8 @@ Rectangle {
     property real wheelAccum: 0
     property real wheelAngleAccum: 0
     property bool wheelGestureLocked: false
+    property bool activityReady: false
+    property double suppressActivityUntil: 0
 
     // Workspaces are always shown in the compositor's own id order. Dragging a
     // workspace onto another swaps their real ids in Hyprland, so the strip
@@ -80,7 +82,10 @@ Rectangle {
 
     onActiveWorkspaceIdChanged: hoveredIndex = -1
     onSlotsChanged: syncModel()
-    Component.onCompleted: syncModel()
+    Component.onCompleted: {
+        syncModel();
+        activityReady = true;
+    }
 
     ListModel {
         id: workspaceModel
@@ -294,6 +299,9 @@ Rectangle {
                 && workspaceDragTargetId !== -1
                 && workspaceDragTargetId !== workspaceDragSourceId
                 && workspaceDragSourceId > 0) {
+            // Swapping ids changes per-id window counts; that is our own
+            // reorder, not a background activity notification.
+            suppressActivityUntil = Date.now() + 400;
             AppService.swapWorkspaces(screen, workspaceDragSourceId,
                                       workspaceDragTargetId);
         }
@@ -331,14 +339,29 @@ Rectangle {
         for (let i = 0; i < next.length; i++) {
             const slot = next[i];
             const row = findRow(slot.id);
+            const count = slot.windowCount || 0;
 
             if (row === -1) {
+                const trigger = root.activityReady && count > 0 && !slot.active
+                    && Date.now() >= root.suppressActivityUntil;
                 workspaceModel.insert(i, {
                     workspaceId: slot.id,
                     occupied: slot.occupied,
-                    active: slot.active
+                    active: slot.active,
+                    windowCount: count,
+                    activityPulse: trigger ? 1 : 0
                 });
                 continue;
+            }
+
+            const previous = workspaceModel.get(row);
+            const previousCount = previous.windowCount || 0;
+            let pulse = previous.activityPulse || 0;
+            if (root.activityReady
+                    && count !== previousCount
+                    && !slot.active
+                    && Date.now() >= root.suppressActivityUntil) {
+                pulse++;
             }
 
             if (row !== i)
@@ -346,6 +369,8 @@ Rectangle {
 
             workspaceModel.setProperty(i, "occupied", slot.occupied);
             workspaceModel.setProperty(i, "active", slot.active);
+            workspaceModel.setProperty(i, "windowCount", count);
+            workspaceModel.setProperty(i, "activityPulse", pulse);
         }
     }
 
@@ -470,6 +495,56 @@ Rectangle {
                 required property int workspaceId
                 required property bool active
                 required property bool occupied
+                required property int windowCount
+                required property int activityPulse
+
+                property real activityGlow: 0
+
+                function startActivityGlow() {
+                    if (active || Theme.reduceMotion)
+                        return;
+                    riseAnimation.stop();
+                    fallAnimation.stop();
+                    riseAnimation.from = activityGlow;
+                    riseAnimation.restart();
+                }
+
+                onActivityPulseChanged: {
+                    if (activityPulse > 0)
+                        startActivityGlow();
+                }
+
+                Component.onCompleted: {
+                    if (activityPulse > 0)
+                        startActivityGlow();
+                }
+
+                NumberAnimation {
+                    id: riseAnimation
+                    target: slot
+                    property: "activityGlow"
+                    to: 1
+                    duration: Motion.workspaceActivityRise
+                    easing.type: Motion.workspaceActivityRiseEasing
+
+                    onFinished: {
+                        if (slot.active || riseAnimation.running
+                                || slot.activityGlow < 0.99)
+                            return;
+                        fallAnimation.from = 1;
+                        fallAnimation.restart();
+                    }
+                }
+
+                NumberAnimation {
+                    id: fallAnimation
+                    target: slot
+                    property: "activityGlow"
+                    to: 0
+                    duration: Motion.workspaceActivityFall
+                    easing.type: Motion.workspaceActivityFallEasing
+                    onFinished: slot.activityGlow = 0
+                }
 
                 // Binding (not a copy): the active slot must follow the current
                 // window list immediately. A moved-out window used to leave the
@@ -479,6 +554,14 @@ Rectangle {
 
                 readonly property bool hovered: root.hoveredIndex === index && !active
                 readonly property bool hasWindows: slotWindows.length > 0
+
+                onActiveChanged: {
+                    if (active) {
+                        riseAnimation.stop();
+                        fallAnimation.stop();
+                        activityGlow = 0;
+                    }
+                }
                 readonly property bool dragSource: root.workspaceDragActive
                                                    && root.workspaceDragSourceId === workspaceId
 
@@ -539,6 +622,12 @@ Rectangle {
                             easing.type: Motion.ambientEasing
                         }
                     }
+                }
+
+                WorkspaceActivityGlow {
+                    anchors.centerIn: parent
+                    level: slot.active ? 0 : slot.activityGlow
+                    z: 1
                 }
 
                 // Every workspace uses the same 8 px dot. State is expressed
