@@ -136,7 +136,13 @@ Singleton {
     readonly property int mediaControlGap: 0
     readonly property int mediaControlBacking: 18
     readonly property int mediaControlRadius: mediaControlBacking / 2
-    readonly property int mediaControlIcon: 15
+    // 16 px icon in a 16 px cell scales the 24-grid by 2/3. Media glyphs use
+    // a shared 13-unit cap height (8.7 px) and macOS-like rounded proportions;
+    // Canvas antialiasing keeps the curves smooth at 1x and fractional DPR.
+    readonly property int mediaControlIcon: 16
+    // Hover/press feedback for the 18 px backing disc.
+    readonly property real mediaControlHoverScale: 0.80
+    readonly property real mediaControlPressedScale: 0.88
 
     // System indicators
     readonly property int systemCell: 16

@@ -91,6 +91,40 @@ Item {
         ctx.closePath();
     }
 
+    // Rounded convex polygon with one consistent corner radius. Used by the
+    // filled media glyphs so every corner has the same tangent geometry.
+    function roundedPoly(ctx, points, radius) {
+        const count = points.length / 2;
+        ctx.beginPath();
+        for (let i = 0; i < count; i++) {
+            const x = points[i * 2];
+            const y = points[i * 2 + 1];
+            const pi = (i - 1 + count) % count;
+            const ni = (i + 1) % count;
+            const px = points[pi * 2];
+            const py = points[pi * 2 + 1];
+            const nx = points[ni * 2];
+            const ny = points[ni * 2 + 1];
+            const pvx = px - x;
+            const pvy = py - y;
+            const nvx = nx - x;
+            const nvy = ny - y;
+            const pl = Math.max(0.0001, Math.hypot(pvx, pvy));
+            const nl = Math.max(0.0001, Math.hypot(nvx, nvy));
+            const d = Math.min(radius, pl * 0.45, nl * 0.45);
+            const ax = x + pvx / pl * d;
+            const ay = y + pvy / pl * d;
+            const bx = x + nvx / nl * d;
+            const by = y + nvy / nl * d;
+            if (i === 0)
+                ctx.moveTo(ax, ay);
+            else
+                ctx.lineTo(ax, ay);
+            ctx.quadraticCurveTo(x, y, bx, by);
+        }
+        ctx.closePath();
+    }
+
     function paint(ctx) {
         switch (name) {
         case "terminal":
@@ -254,49 +288,36 @@ Item {
             break;
 
         case "play":
-            ctx.beginPath();
-            ctx.moveTo(8.2, 5.6);
-            ctx.quadraticCurveTo(8.2, 4.6, 9.05, 5.1);
-            ctx.lineTo(19.7, 11.1);
-            ctx.quadraticCurveTo(20.6, 11.65, 19.7, 12.2);
-            ctx.lineTo(9.05, 18.9);
-            ctx.quadraticCurveTo(8.2, 19.4, 8.2, 18.4);
-            ctx.closePath();
+            // Soft macOS-like filled triangle: wider 0.9 aspect (SF play.fill
+            // proportion), shared 13-unit cap height (8.7 px) and generous
+            // rounded corners at every vertex; optical centroid near cell center.
+            roundedPoly(ctx, [8.3, 5.5, 20.0, 12.0, 8.3, 18.5], 1.4);
             ctx.fill();
             break;
 
         case "pause":
-            roundRect(ctx, 7.2, 5.5, 3.4, 13, 1.6);
+            // Two solid rounded bars close together (bar width ~29 % of cap
+            // height, gap ~18 %), matching SF pause.fill proportions.
+            roundRect(ctx, 7.15, 5.5, 3.7, 13.0, 1.7);
             ctx.fill();
-            roundRect(ctx, 13.4, 5.5, 3.4, 13, 1.6);
+            roundRect(ctx, 13.15, 5.5, 3.7, 13.0, 1.7);
             ctx.fill();
             break;
 
         case "previous":
-            ctx.beginPath();
-            ctx.moveTo(19.4, 5.4);
-            ctx.quadraticCurveTo(19.4, 4.8, 18.8, 5.15);
-            ctx.lineTo(9.65, 11.0);
-            ctx.quadraticCurveTo(9.0, 11.6, 9.65, 12.2);
-            ctx.lineTo(18.8, 18.5);
-            ctx.quadraticCurveTo(19.4, 18.9, 19.4, 18.2);
-            ctx.closePath();
+            // Mirror pair with next (x' = 24 - x): rounded bar + rounded
+            // triangle; 9.8 px optical width keeps an ~8 px visible gap to
+            // the pause button and a soft, joined silhouette.
+            roundedPoly(ctx, [19.35, 5.5, 8.75, 12.0, 19.35, 18.5], 2.0);
             ctx.fill();
-            roundRect(ctx, 4.9, 5.4, 2.4, 13.2, 1.2);
+            roundRect(ctx, 4.65, 5.5, 3.7, 13.0, 1.6);
             ctx.fill();
             break;
 
         case "next":
-            ctx.beginPath();
-            ctx.moveTo(4.6, 5.4);
-            ctx.quadraticCurveTo(4.6, 4.8, 5.2, 5.15);
-            ctx.lineTo(14.35, 11.0);
-            ctx.quadraticCurveTo(15.0, 11.6, 14.35, 12.2);
-            ctx.lineTo(5.2, 18.5);
-            ctx.quadraticCurveTo(4.6, 18.9, 4.6, 18.2);
-            ctx.closePath();
+            roundedPoly(ctx, [4.65, 5.5, 15.25, 12.0, 4.65, 18.5], 2.0);
             ctx.fill();
-            roundRect(ctx, 16.7, 5.4, 2.4, 13.2, 1.2);
+            roundRect(ctx, 15.65, 5.5, 3.7, 13.0, 1.6);
             ctx.fill();
             break;
 

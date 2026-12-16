@@ -22,6 +22,13 @@ SurfacePill {
 
         property string glyph: ""
         property bool usable: true
+        readonly property bool hovered: pointer.containsMouse && control.usable
+        readonly property bool pressed: pointer.pressed && control.usable
+        readonly property color iconColor: !control.usable
+                                           ? Theme.withAlpha(Theme.foregroundMuted,
+                                                             Theme.opacityDisabled)
+                                           : (control.hovered || control.pressed
+                                              ? Theme.primary : Theme.foreground)
         signal activated()
 
         width: Metrics.mediaControl
@@ -32,13 +39,30 @@ SurfacePill {
             width: Metrics.mediaControlBacking
             height: width
             radius: Metrics.mediaControlRadius
-            color: pointer.pressed
+            color: control.pressed
                    ? Theme.surfacePressed
-                   : (pointer.containsMouse && control.usable ? Theme.surfaceHover : "transparent")
+                   : (control.hovered ? Theme.surfaceHover : "transparent")
+            opacity: control.hovered || control.pressed ? 1 : 0
+            scale: control.pressed ? Metrics.mediaControlPressedScale
+                                   : (control.hovered ? 1.0
+                                                      : Metrics.mediaControlHoverScale)
+            antialiasing: true
 
             Behavior on color {
                 ColorAnimation {
-                    duration: Theme.reduceMotion ? 0 : Motion.fast
+                    duration: Motion.reduceMotion ? 0 : Motion.fast
+                    easing.type: Motion.easeOut
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Motion.reduceMotion ? 0 : Motion.fast
+                    easing.type: Motion.easeOut
+                }
+            }
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Motion.reduceMotion ? 0 : Motion.fast
                     easing.type: Motion.easeOut
                 }
             }
@@ -48,9 +72,14 @@ SurfacePill {
             anchors.centerIn: parent
             name: control.glyph
             size: Metrics.mediaControlIcon
-            color: control.usable
-                   ? (pointer.containsMouse ? Theme.primary : Theme.foreground)
-                   : Theme.withAlpha(Theme.foregroundMuted, Theme.opacityDisabled)
+            color: control.iconColor
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Motion.reduceMotion ? 0 : Motion.fast
+                    easing.type: Motion.easeOut
+                }
+            }
         }
 
         MouseArea {
@@ -58,7 +87,8 @@ SurfacePill {
             anchors.fill: parent
             hoverEnabled: true
             enabled: control.usable
-            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton
+            cursorShape: control.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: control.activated()
         }
     }
@@ -210,18 +240,21 @@ SurfacePill {
             spacing: Metrics.mediaControlGap
 
             ControlButton {
+                id: previousButton
                 glyph: "previous"
                 usable: MediaService.canPrevious
                 onActivated: MediaService.previous()
             }
 
             ControlButton {
+                id: playButton
                 glyph: MediaService.isPlaying ? "pause" : "play"
                 usable: MediaService.canControl
                 onActivated: MediaService.togglePlaying()
             }
 
             ControlButton {
+                id: nextButton
                 glyph: "next"
                 usable: MediaService.canNext
                 onActivated: MediaService.next()
@@ -236,5 +269,16 @@ SurfacePill {
         text: MediaService.subtitle.length > 0
               ? MediaService.title + " · " + MediaService.subtitle
               : MediaService.title
+    }
+
+    Tooltip {
+        parentWindow: root.barWindow
+        anchorItem: root
+        shown: previousButton.hovered || playButton.hovered || nextButton.hovered
+        text: previousButton.hovered
+              ? "Previous track"
+              : (nextButton.hovered
+                 ? "Next track"
+                 : (MediaService.isPlaying ? "Pause" : "Play"))
     }
 }
