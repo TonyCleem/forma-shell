@@ -1,0 +1,19 @@
+module Forma.ControlCenter
+BatterySection 1.0 BatterySection.qml
+BluetoothSection 1.0 BluetoothSection.qml
+BrightnessSection 1.0 BrightnessSection.qml
+CalendarSection 1.0 CalendarSection.qml
+ControlCenter 1.0 ControlCenter.qml
+NetworkSection 1.0 NetworkSection.qml
+PopupLayer 1.0 PopupLayer.qml
+TrayContextMenu 1.0 TrayContextMenu.qml
+TraySection 1.0 TraySection.qml
+VolumeSection 1.0 VolumeSection.qml
+WeatherSection 1.0 WeatherSection.qml
+AudioDeviceItem 1.0 AudioDeviceItem.qml
+SoundApplicationItem 1.0 SoundApplicationItem.qml
+SoundApplicationsTab 1.0 SoundApplicationsTab.qml
+SoundDeviceConfig 1.0 SoundDeviceConfig.qml
+SoundInputTab 1.0 SoundInputTab.qml
+SoundOutputTab 1.0 SoundOutputTab.qml
+SoundSection 1.0 SoundSection.qml

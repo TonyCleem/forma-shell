@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_path=$(readlink -f -- "${BASH_SOURCE[0]}")
+root=$(cd -- "$(dirname -- "$source_path")/.." && pwd -P)
+config="$root/shell.qml"
+action=${1:-start}
+
+if [[ ! -r "$config" ]]; then
+    printf 'Конфигурация Forma недоступна: %s\n' "$config" >&2
+    exit 1
+fi
+if ! command -v quickshell >/dev/null 2>&1; then
+    printf 'Quickshell отсутствует в PATH.\n' >&2
+    exit 1
+fi
+if [[ -z "${XDG_RUNTIME_DIR:-}" || -z "${WAYLAND_DISPLAY:-}" ]]; then
+    printf 'Запустите Forma из графической сессии Wayland.\n' >&2
+    exit 1
+fi
+
+# Serialize commands for this session. Close the lock before the daemon forks.
+exec 9>"$XDG_RUNTIME_DIR/forma-${WAYLAND_DISPLAY##*/}.lock"
+if ! flock -x -w 15 9; then
+    printf 'Другая команда Forma удерживает блокировку запуска.\n' >&2
+    exit 1
+fi
+
+instances() { timeout --foreground 3s quickshell list --path "$config" --json; }
+
+# 0 - running, 1 - not running, 2 - could not determine.
+running() {
+    local state
+    state=$(instances) || return 2
+    [[ "$state" == '['* && "$state" != '[]' ]]
+}
+
+start_shell() {
+    local attempt
+    if running; then
+        return 0
+    elif [[ $? == 2 ]]; then
+        printf 'Не удалось проверить экземпляры Quickshell.\n' >&2
+        return 1
+    fi
+    quickshell --path "$config" --daemonize 9>&-
+    for (( attempt = 0; attempt < 50; ++attempt )); do
+        if timeout --foreground 1s quickshell ipc --path "$config" show >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    printf 'Forma не ответила на IPC. Проверьте quickshell log --path %s\n' "$config" >&2
+    return 1
+}
+
+stop_shell() {
+    local attempt
+    if running; then
+        if ! timeout --foreground 3s quickshell kill --path "$config"; then
+            printf 'Quickshell не подтвердил остановку Forma.\n' >&2
+            return 1
+        fi
+        for (( attempt = 0; attempt < 50; ++attempt )); do
+            if running; then
+                sleep 0.1
+            elif [[ $? == 1 ]]; then
+                return 0
+            else
+                return 1
+            fi
+        done
+        printf 'Forma не завершилась.\n' >&2
+        return 1
+    elif [[ $? == 1 ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+call_forma() {
+    if ! running; then
+        start_shell || return 1
+    elif [[ $? == 2 ]]; then
+        return 1
+    fi
+    timeout --foreground 3s quickshell ipc --path "$config" call forma "$@"
+}
+
+case "$action" in
+    start)
+        if running; then
+            printf 'Forma уже запущена.\n'
+        else
+            start_shell
+        fi
+        ;;
+    stop) stop_shell ;;
+    restart)
+        stop_shell
+        start_shell
+        ;;
+    status)
+        running && instances || {
+            code=$?
+            if [[ $code == 1 ]]; then printf 'Forma не запущена.\n'; fi
+            exit "$code"
+        }
+        ;;
+    launcher) call_forma launcher ;;
+    control-center) call_forma controlCenter ;;
+    popup)
+        if [[ $# -ne 2 ]]; then
+            printf 'Использование: %s popup <network|bluetooth|volume|brightness|battery|calendar|weather|tray|control>\n' "$0" >&2
+            exit 2
+        fi
+        call_forma popup "$2"
+        ;;
+    close) call_forma close ;;
+    theme-mode)
+        if [[ $# -ne 2 || ( "$2" != dark && "$2" != light ) ]]; then
+            printf 'Использование: %s theme-mode <dark|light>\n' "$0" >&2
+            exit 2
+        fi
+        call_forma themeMode "$2"
+        ;;
+    theme)
+        if [[ $# -ne 2 ]]; then
+            printf 'Использование: %s theme <id>\n' "$0" >&2
+            exit 2
+        fi
+        call_forma theme "$2"
+        ;;
+    volume-up) call_forma volumeUp ;;
+    volume-down) call_forma volumeDown ;;
+    volume-mute) call_forma volumeMute ;;
+    brightness-up) call_forma brightnessUp ;;
+    brightness-down) call_forma brightnessDown ;;
+    screenshot-region) call_forma screenshotRegion ;;
+    screenshot-notify)
+        if [[ $# -ne 2 ]]; then
+            printf 'Использование: %s screenshot-notify <path>\n' "$0" >&2
+            exit 2
+        fi
+        call_forma screenshotNotify "$2"
+        ;;
+    *)
+        printf 'Использование: %s [start|stop|restart|status|launcher|control-center|popup <name>|close|theme-mode <mode>|theme <id>|volume-up|volume-down|volume-mute|brightness-up|brightness-down|screenshot-region|screenshot-notify <path>]\n' "$0" >&2
+        exit 2
+        ;;
+esac
